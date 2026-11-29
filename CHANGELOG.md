@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.8.1
+Bugs:
+- Fixed a bug where closing or deleting an old incident evicted the active incident with the same groupLabels, causing duplicate incidents ([issue](https://github.com/eslupmi/impulse/issues/638))
+- Fixed a bug where repeated firing alerts duplicated pending chain steps ([issue](https://github.com/eslupmi/impulse/issues/668))
+- Fixed a bug where `POST /task` returned `200` when task creation failed. It now returns `502` ([issue](https://github.com/eslupmi/impulse/issues/670))
+- Fixed a bug that allowed assignment and task creation for frozen incidents ([issue](https://github.com/eslupmi/impulse/issues/672))
+- Fixed a bug that allowed freeze actions in Telegram on incidents frozen by inhibition ([issue](https://github.com/eslupmi/impulse/issues/673))
+
 ## v3.8.0
 Features:
 - Added [S3](https://impulse.bot/docs/v3.8.0/concepts/storage/#s3) support
