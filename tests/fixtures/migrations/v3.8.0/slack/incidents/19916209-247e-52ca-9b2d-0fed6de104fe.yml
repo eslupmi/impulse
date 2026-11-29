@@ -1,0 +1,71 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 299.908373
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: C0000000002
+channel_name: prod
+childs: []
+closed: 2026-11-27 05:49:52.116476+00:00
+created: 2026-11-26 05:44:52.175765+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://example.slack.com/archives/C0000000002/p1795671895958199
+messenger_type: slack
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: 'System on server-01:9100 was rebooted less than 5 minutes
+        ago. Uptime: 4m 53s.'
+      summary: System recently rebooted
+    endsAt: '2026-11-26T05:48:51.976Z'
+    fingerprint: 8fe347db589f441b
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=%28time%28%29+-+node_boot_time_seconds%29+%3C+300&g0.tab=1
+    labels:
+      alertname: SystemRecentlyRebooted
+      instance: server-01:9100
+      job: node
+      module: host
+      monitor: prometheus
+      severity: info
+    startsAt: '2026-11-26T05:44:21.976Z'
+    status: resolved
+  commonAnnotations:
+    description: 'System on server-01:9100 was rebooted less than 5 minutes ago.
+      Uptime: 4m 53s.'
+    summary: System recently rebooted
+  commonLabels:
+    alertname: SystemRecentlyRebooted
+    instance: server-01:9100
+    job: node
+    module: host
+    monitor: prometheus
+    severity: info
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="SystemRecentlyRebooted"}'
+  groupLabels:
+    alertname: SystemRecentlyRebooted
+  receiver: impulse-slack
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-27 05:49:52.113800+00:00
+task_link: ''
+ts: '1795671895.958199'
+uniq_id: 19916209-247e-52ca-9b2d-0fed6de104fe
+updated: 2026-11-27 05:49:52.113800+00:00
+uuid: 425c1d12-2a29-508a-b9ed-f7a2b0b989de
+version: v3.7.0

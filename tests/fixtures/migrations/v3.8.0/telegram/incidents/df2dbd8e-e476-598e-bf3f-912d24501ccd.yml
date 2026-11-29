@@ -1,0 +1,121 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 18594.796137
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: -1001000000001
+channel_name: prod
+childs: []
+closed: 2026-11-02 03:17:54.877668+00:00
+created: 2026-10-31 22:08:00.114928+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://t.me/c/1000000001/3818/3819
+messenger_type: telegram
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: Disk write latency is above 100ms on server-01:9100 device
+        md0.
+      summary: High disk write latency
+    endsAt: '2026-11-01T03:13:21.976Z'
+    fingerprint: 7b1030f84a139eb0
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_write_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_writes_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskWriteLatency
+      device: md0
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-10-31T22:07:21.976Z'
+    status: resolved
+  - annotations:
+      description: Disk write latency is above 100ms on server-01:9100 device
+        sda.
+      summary: High disk write latency
+    endsAt: '2026-11-01T03:11:06.976Z'
+    fingerprint: 13f3eadc01878593
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_write_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_writes_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskWriteLatency
+      device: sda
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-01T02:16:21.976Z'
+    status: resolved
+  - annotations:
+      description: Disk write latency is above 100ms on server-01:9100 device
+        sdb.
+      summary: High disk write latency
+    endsAt: '2026-11-01T03:11:36.976Z'
+    fingerprint: c45a70729714e8e4
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_write_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_writes_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskWriteLatency
+      device: sdb
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-01T02:15:36.976Z'
+    status: resolved
+  - annotations:
+      description: Disk write latency is above 100ms on server-01:9100 device
+        sdd.
+      summary: High disk write latency
+    endsAt: '2026-11-01T03:11:36.976Z'
+    fingerprint: 8fe7d4548d5568aa
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_write_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_writes_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskWriteLatency
+      device: sdd
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-01T02:14:21.976Z'
+    status: resolved
+  commonAnnotations:
+    summary: High disk write latency
+  commonLabels:
+    alertname: HighDiskWriteLatency
+    instance: server-01:9100
+    job: node
+    module: disk
+    monitor: prometheus
+    severity: warning
+  externalURL: http://52425500d971:9093
+  groupKey: '{}/{}:{alertname="HighDiskWriteLatency"}'
+  groupLabels:
+    alertname: HighDiskWriteLatency
+  receiver: impulse-telegram
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-02 03:17:54.875627+00:00
+task_link: ''
+ts: 3818/3819
+uniq_id: df2dbd8e-e476-598e-bf3f-912d24501ccd
+updated: 2026-11-02 03:17:54.875627+00:00
+uuid: 487c3d1a-f112-5b8b-8956-bbee7e88558e
+version: v3.7.0

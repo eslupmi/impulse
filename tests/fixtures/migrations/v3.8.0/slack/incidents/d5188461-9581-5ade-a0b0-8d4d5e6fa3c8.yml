@@ -1,0 +1,90 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 0.0
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+- delay: 10.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+- delay: 20.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+- delay: 30.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+- delay: 40.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+channel_id: C0000000001
+channel_name: test_def
+childs: []
+closed: 2026-11-24 06:55:49.699221+00:00
+created: 2026-11-24 06:45:49.570201+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://example.slack.com/archives/C0000000001/p1795502749745629
+messenger_type: slack
+parents: []
+payload:
+  alerts:
+  - annotations:
+      summary: TC 11.9  test incident 01
+    endsAt: '0001-01-01T00:00:00Z'
+    fingerprint: b87894d23054c518
+    generatorURL: http://localhost:9090/graph?test=Test01
+    labels:
+      alertname: Test01
+      instance: qa-01:9100
+      job: qa-
+      service: qa-01
+      severity: info
+    startsAt: '2026-11-24T06:45:49.477Z'
+    status: firing
+  commonAnnotations:
+    summary: TC 11.9 test incident 01
+  commonLabels:
+    alertname: Test01
+    instance: qa--01:9100
+    job: qa-
+    service: qa-01
+    severity: info
+  externalURL: http://localhost:9093
+  groupKey: '{}:{alertname="Test01"}'
+  groupLabels:
+    alertname: Test01
+    test: TestImpulse
+  receiver: webhook-alerts
+  status: firing
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-01 06:55:49.692870+00:00
+task_link: ''
+ts: '1795502749.745629'
+uniq_id: d5188461-9581-5ade-a0b0-8d4d5e6fa3c8
+updated: 2026-11-24 06:55:49.692870+00:00
+uuid: a56e4899-74d1-5421-b649-427430c9a9e5
+version: v3.7.0

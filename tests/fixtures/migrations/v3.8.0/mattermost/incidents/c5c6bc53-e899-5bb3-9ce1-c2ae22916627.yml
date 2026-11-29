@@ -1,0 +1,99 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 22204.599588
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 201
+  status: null
+  value: Alice Smith
+channel_id: cccccccccccccccccccccccccc
+channel_name: prod
+childs: []
+closed: 2026-11-24 13:47:12.713588+00:00
+created: 2026-11-23 07:37:08.374743+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://mattermost.example.com/team/pl/fbcjmgxq17dymbeackhedxdb3w
+messenger_type: mattermost
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: Prometheus target apcupsd/server-01:9162 has been failing
+        to scrape for more than 10 minutes.
+      summary: Prometheus target scrape timeout
+    endsAt: '2026-11-23T13:45:06.976Z'
+    fingerprint: 5ce0fe13414d0b03
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=up%7Bjob%21%3D%22prometheus%22%7D+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: PrometheusTargetScrapeTimeout
+      instance: server-01:9162
+      job: apcupsd
+      module: exporter
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-23T07:36:36.976Z'
+    status: resolved
+  - annotations:
+      description: Prometheus target node/server-01:9100 has been failing to
+        scrape for more than 10 minutes.
+      summary: Prometheus target scrape timeout
+    endsAt: '2026-11-23T13:45:21.976Z'
+    fingerprint: 3ad68bc3a8fa1403
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=up%7Bjob%21%3D%22prometheus%22%7D+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: PrometheusTargetScrapeTimeout
+      instance: server-01:9100
+      job: node
+      module: exporter
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-23T07:36:51.976Z'
+    status: resolved
+  - annotations:
+      description: Prometheus target smartctl/server-01:9633 has been failing
+        to scrape for more than 10 minutes.
+      summary: Prometheus target scrape timeout
+    endsAt: '2026-11-23T13:45:21.976Z'
+    fingerprint: 85336bab66a8f452
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=up%7Bjob%21%3D%22prometheus%22%7D+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: PrometheusTargetScrapeTimeout
+      instance: server-01:9633
+      job: smartctl
+      module: exporter
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-23T07:36:51.976Z'
+    status: resolved
+  commonAnnotations:
+    summary: Prometheus target scrape timeout
+  commonLabels:
+    alertname: PrometheusTargetScrapeTimeout
+    module: exporter
+    monitor: prometheus
+    severity: warning
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="PrometheusTargetScrapeTimeout"}'
+  groupLabels:
+    alertname: PrometheusTargetScrapeTimeout
+  receiver: impulse-mattermost
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-24 13:47:12.707415+00:00
+task_link: ''
+ts: fbcjmgxq17dymbeackhedxdb3w
+uniq_id: c5c6bc53-e899-5bb3-9ce1-c2ae22916627
+updated: 2026-11-24 13:47:12.707415+00:00
+uuid: 6aa36a6c-61cd-5aa2-b388-8b9fe16ec45b
+version: v3.7.0

@@ -1,0 +1,104 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 18595.301379
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 201
+  status: null
+  value: Alice Smith
+channel_id: cccccccccccccccccccccccccc
+channel_name: prod
+childs: []
+closed: 2026-11-02 03:17:52.992317+00:00
+created: 2026-10-31 22:07:57.965067+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://mattermost.example.com/team/pl/iwwnbxdg7t8t8yxth98h9rmjry
+messenger_type: mattermost
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: Disk read latency is above 100ms on server-01:9100 device
+        sda.
+      summary: High disk read latency
+    endsAt: '2026-11-01T03:13:51.976Z'
+    fingerprint: 5059731bfaf3f662
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_read_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_reads_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskReadLatency
+      device: sda
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-10-31T22:07:21.976Z'
+    status: resolved
+  - annotations:
+      description: Disk read latency is above 100ms on server-01:9100 device
+        sdb.
+      summary: High disk read latency
+    endsAt: '2026-11-01T03:13:51.976Z'
+    fingerprint: 6ede43ed7b843f95
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_read_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_reads_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskReadLatency
+      device: sdb
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-10-31T22:07:21.976Z'
+    status: resolved
+  - annotations:
+      description: Disk read latency is above 100ms on server-01:9100 device
+        sdd.
+      summary: High disk read latency
+    endsAt: '2026-11-01T03:13:51.976Z'
+    fingerprint: 0c0349fab446298b
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_read_time_seconds_total%5B5m%5D%29+%2F+rate%28node_disk_reads_completed_total%5B5m%5D%29+%3E+0.1&g0.tab=1
+    labels:
+      alertname: HighDiskReadLatency
+      device: sdd
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-10-31T22:07:21.976Z'
+    status: resolved
+  commonAnnotations:
+    summary: High disk read latency
+  commonLabels:
+    alertname: HighDiskReadLatency
+    instance: server-01:9100
+    job: node
+    module: disk
+    monitor: prometheus
+    severity: warning
+  externalURL: http://52425500d971:9093
+  groupKey: '{}/{}:{alertname="HighDiskReadLatency"}'
+  groupLabels:
+    alertname: HighDiskReadLatency
+  receiver: impulse-mattermost
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-02 03:17:52.988969+00:00
+task_link: ''
+ts: iwwnbxdg7t8t8yxth98h9rmjry
+uniq_id: 9d8611eb-a50f-5843-bae8-d4c831d2908e
+updated: 2026-11-02 03:17:52.988969+00:00
+uuid: feaaa06b-daa2-5340-8102-b3eaaf33c41e
+version: v3.7.0

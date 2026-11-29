@@ -1,0 +1,60 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 234.028411
+chain_enabled: true
+chain_steps: []
+channel_id: C0000000001
+channel_name: test_def
+childs: []
+closed: null
+created: 2026-11-26 08:28:33.261498+00:00
+frozen_by_inhibition: true
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: true
+link: https://example.slack.com/archives/C0000000001/p1795681713372989
+messenger_type: slack
+parents:
+- 47087910-76a0-5021-b344-7640e024c037
+payload:
+  alerts:
+  - annotations:
+      description: Test description
+      summary: Instance unavailable
+    endsAt: '0001-01-01T00:00:00Z'
+    fingerprint: d10951
+    generatorURL: http://localhost:9090/graph?g0.expr=up+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: Test 9.5.1 target
+      instance: localhost:9100
+      job: user
+      severity: warning
+    startsAt: '2026-11-25T10:00:00.000Z'
+    status: firing
+  commonAnnotations:
+    description: Test description
+    summary: Instance unavailable
+  commonLabels:
+    alertname: Test 9.5.1 target
+    instance: localhost:9100
+    job: user
+    severity: warning
+  externalURL: http://localhost:9093
+  groupKey: '{}:{alertname="Test 9.5.1 target"}'
+  groupLabels:
+    alertname: Test 9.5.1 target
+  receiver: webhook-alerts
+  status: firing
+  truncatedAlerts: 0
+  version: '4'
+status: firing
+status_enabled: true
+status_update_datetime: 2026-11-26 08:38:33.261456+00:00
+task_link: ''
+ts: '1795681713.372989'
+uniq_id: 85d2f3d9-9d2e-5b81-888c-6e5a1457f960
+updated: 2026-11-26 08:28:33.261430+00:00
+uuid: 0d502600-f9f2-5971-b4f1-6c50fffc20d1
+version: v3.7.0

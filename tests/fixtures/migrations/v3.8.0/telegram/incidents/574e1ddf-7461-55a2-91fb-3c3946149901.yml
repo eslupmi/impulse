@@ -1,0 +1,67 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 4196.096009
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: -1001000000001
+channel_name: prod
+childs: []
+closed: 2026-11-15 09:11:32.205159+00:00
+created: 2026-11-11 11:25:34.102579+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://t.me/c/1000000001/3870/3871
+messenger_type: telegram
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: ERROR-level log entry detected in container /test-app-1 (service
+        app).
+      summary: ERROR log detected
+    endsAt: '2026-11-14T09:07:01.039Z'
+    fingerprint: a7ee1a8fef224011
+    generatorURL: /explore?left=%7B%22queries%22%3A%5B%7B%22expr%22%3A%22%28sum+by+%28container%2Cservice%29%28count_over_time%28%7Bcontainer%3D~%5C%22.%2B%5C%22%2C+container%21%3D%5C%22%2Fprod-ghcr-exporter-1%5C%22%2C+container%21%3D%5C%22%2Fmattermost-mattermost-1%5C%22%7D+%7C+json+%7C+level%3D~%5C%22%28%3Fi%29error%5C%22%5B1m%5D%29%29+%5Cu003e+0%29%22%2C%22queryType%22%3A%22range%22%7D%5D%7D
+    labels:
+      alertname: ErrorLogDetected
+      container: /test-app-1
+      service: app
+      severity: warning
+    startsAt: '2026-11-14T09:06:01.039Z'
+    status: resolved
+  commonAnnotations:
+    description: ERROR-level log entry detected in container /test-app-1 (service
+      app).
+    summary: ERROR log detected
+  commonLabels:
+    alertname: ErrorLogDetected
+    container: /test-app-1
+    service: app
+    severity: warning
+  externalURL: http://52425500d971:9093
+  groupKey: '{}/{}:{alertname="ErrorLogDetected"}'
+  groupLabels:
+    alertname: ErrorLogDetected
+  receiver: impulse-telegram
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-15 09:11:31.901035+00:00
+task_link: ''
+ts: 3870/3871
+uniq_id: 574e1ddf-7461-55a2-91fb-3c3946149901
+updated: 2026-11-15 09:11:31.901035+00:00
+uuid: 77de21db-c871-58b4-99a2-a4e917c557dd
+version: v3.7.0
