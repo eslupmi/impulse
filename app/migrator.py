@@ -384,8 +384,6 @@ class IncidentMigrator:
         if not match:
             raise ValueError(f'Unknown version: {version}')
 
-        # A release writes the newest schema that is not newer than itself:
-        # releases without their own incident schema (e.g. v3.8.0) still write v3.7.0.
         release = tuple(int(x) for x in match.groups())
         candidates = [
             (tuple(int(x) for x in schema_match.groups()), schema)
