@@ -1,0 +1,99 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 18.416624
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+- delay: 10.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Bob Jones
+- delay: 20.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+- delay: 30.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+- delay: 40.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+channel_id: C0000000001
+channel_name: test_def
+childs: []
+closed: 2026-11-24 13:44:16.936102+00:00
+created: 2026-11-24 13:38:58.523646+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://example.slack.com/archives/C0000000001/p1795527538762179
+messenger_type: slack
+parents: []
+payload:
+  alerts:
+  - annotations:
+      summary: Instance unavailable
+    endsAt: '0001-01-01T00:00:00Z'
+    fingerprint: a7ddb1de342424cb
+    generatorURL: http://localhost:9090/graph?g0.expr=up+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: Down4
+      instance: localhost:9100
+      job: node
+      severity: warning
+    startsAt: '2024-07-28T19:26:43.604Z'
+    status: resolved
+  - annotations:
+      summary: Instance unavailable
+    endsAt: '0001-01-01T00:00:00Z'
+    fingerprint: c502837f6f1ef1e9
+    generatorURL: http://localhost:9090/graph?g0.expr=up+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: Down4
+      instance: test:9100
+      job: node
+      severity: warning
+    startsAt: '2024-07-28T19:26:43.604Z'
+    status: resolved
+  commonAnnotations:
+    summary: Instance unavailable
+  commonLabels:
+    alertname: Down4
+    job: node
+    severity: warning
+  externalURL: http://localhost:9093
+  groupKey: '{}:{alertname="Down4"}'
+  groupLabels:
+    alertname: Down4
+    test: ''
+  receiver: webhook-alerts
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-01 13:44:16.934273+00:00
+task_link: ''
+ts: '1795527538.762179'
+uniq_id: 8b746e62-cfa2-577a-bab5-ef495b1ed4a6
+updated: 2026-11-24 13:44:16.934273+00:00
+uuid: 89049438-8f26-5886-b033-01b5ddb84f1f
+version: v3.7.0

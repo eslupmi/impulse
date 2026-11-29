@@ -1,0 +1,81 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 0.0
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 201
+  status: null
+  value: Alice Smith
+channel_id: cccccccccccccccccccccccccc
+channel_name: prod
+childs: []
+closed: 2026-11-28 14:38:12.693528+00:00
+created: 2026-11-27 14:33:12.644951+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://mattermost.example.com/team/pl/i4ouf71di7bzjeh98gmaos6jrc
+messenger_type: mattermost
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: "Device sdd temperature is 19\xB0C."
+      summary: Device temperature out of range
+    endsAt: '2026-11-27T14:33:27.413Z'
+    fingerprint: 8404e21a500f6d58
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=smartctl_device_attribute%7Battribute_name%3D%22Temperature_Celsius%22%2Cattribute_value_type%3D%22raw%22%7D+%3E+50+or+smartctl_device_attribute%7Battribute_name%3D%22Temperature_Celsius%22%2Cattribute_value_type%3D%22raw%22%7D+%3C+20&g0.tab=1
+    labels:
+      alertname: SmartTemperatureOutOfRange
+      attribute_flags_long: updated_online,auto_keep
+      attribute_flags_short: -O---K
+      attribute_id: '194'
+      attribute_name: Temperature_Celsius
+      attribute_value_type: raw
+      device: sdd
+      instance: server-01:9633
+      job: smartctl
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-11-27T14:32:42.413Z'
+    status: resolved
+  commonAnnotations:
+    description: "Device sdd temperature is 19\xB0C."
+    summary: Device temperature out of range
+  commonLabels:
+    alertname: SmartTemperatureOutOfRange
+    attribute_flags_long: updated_online,auto_keep
+    attribute_flags_short: -O---K
+    attribute_id: '194'
+    attribute_name: Temperature_Celsius
+    attribute_value_type: raw
+    device: sdd
+    instance: server-01:9633
+    job: smartctl
+    module: disk
+    monitor: prometheus
+    severity: warning
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="SmartTemperatureOutOfRange"}'
+  groupLabels:
+    alertname: SmartTemperatureOutOfRange
+  receiver: impulse-mattermost
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-28 14:38:12.691497+00:00
+task_link: ''
+ts: i4ouf71di7bzjeh98gmaos6jrc
+uniq_id: 4188fede-1996-52b1-830f-b412a20779ac
+updated: 2026-11-28 14:38:12.691497+00:00
+uuid: eb032d14-115b-53dc-9cfb-e72abd47fdad
+version: v3.7.0

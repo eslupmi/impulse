@@ -1,0 +1,99 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 0.0
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: -1001000000001
+channel_name: prod
+childs: []
+closed: 2026-11-28 14:33:25.038974+00:00
+created: 2026-11-27 14:03:26.553045+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://t.me/c/1000000001/4070/4071
+messenger_type: telegram
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: Prometheus target apcupsd/server-01:9162 has been down for
+        more than 5 minutes.
+      summary: Prometheus target is down
+    endsAt: '2026-11-27T14:32:51.976Z'
+    fingerprint: 2e2a9108d092d2d1
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=up+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: PrometheusTargetDown
+      instance: server-01:9162
+      job: apcupsd
+      module: exporter
+      monitor: prometheus
+      severity: critical
+    startsAt: '2026-11-27T14:02:51.976Z'
+    status: resolved
+  - annotations:
+      description: Prometheus target node/server-01:9100 has been down for more
+        than 5 minutes.
+      summary: Prometheus target is down
+    endsAt: '2026-11-27T14:32:51.976Z'
+    fingerprint: d655167f0abbca37
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=up+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: PrometheusTargetDown
+      instance: server-01:9100
+      job: node
+      module: exporter
+      monitor: prometheus
+      severity: critical
+    startsAt: '2026-11-27T14:02:51.976Z'
+    status: resolved
+  - annotations:
+      description: Prometheus target smartctl/server-01:9633 has been down for
+        more than 5 minutes.
+      summary: Prometheus target is down
+    endsAt: '2026-11-27T14:32:51.976Z'
+    fingerprint: abc39109b16e366c
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=up+%3D%3D+0&g0.tab=1
+    labels:
+      alertname: PrometheusTargetDown
+      instance: server-01:9633
+      job: smartctl
+      module: exporter
+      monitor: prometheus
+      severity: critical
+    startsAt: '2026-11-27T14:02:51.976Z'
+    status: resolved
+  commonAnnotations:
+    summary: Prometheus target is down
+  commonLabels:
+    alertname: PrometheusTargetDown
+    module: exporter
+    monitor: prometheus
+    severity: critical
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="PrometheusTargetDown"}'
+  groupLabels:
+    alertname: PrometheusTargetDown
+  receiver: impulse-telegram
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-28 14:33:25.035648+00:00
+task_link: ''
+ts: 4070/4071
+uniq_id: 5aa6f0c0-af3c-5c73-a419-922dd2632a2f
+updated: 2026-11-28 14:33:25.035648+00:00
+uuid: aa2d3a36-4aa6-5b8f-ae65-494227225824
+version: v3.7.0

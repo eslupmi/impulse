@@ -1,0 +1,67 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 11985.654098
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 201
+  status: null
+  value: Alice Smith
+channel_id: cccccccccccccccccccccccccc
+channel_name: prod
+childs: []
+closed: 2026-11-24 03:48:35.983321+00:00
+created: 2026-11-16 05:46:34.263640+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://mattermost.example.com/team/pl/341uxt5hm7b7frkjj14yqkys8e
+messenger_type: mattermost
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: ERROR-level log entry detected in container /dev-impulse-1 (service
+        impulse).
+      summary: ERROR log detected
+    endsAt: '2026-11-23T03:44:01.039Z'
+    fingerprint: 61a3f82e2c91cd54
+    generatorURL: /explore?left=%7B%22queries%22%3A%5B%7B%22expr%22%3A%22%28sum+by+%28container%2Cservice%29%28count_over_time%28%7Bcontainer%3D~%5C%22.%2B%5C%22%2C+container%21%3D%5C%22%2Fprod-ghcr-exporter-1%5C%22%2C+container%21%3D%5C%22%2Fmattermost-mattermost-1%5C%22%7D+%7C+json+%7C+level%3D~%5C%22%28%3Fi%29error%5C%22%5B1m%5D%29%29+%5Cu003e+0%29%22%2C%22queryType%22%3A%22range%22%7D%5D%7D
+    labels:
+      alertname: ErrorLogDetected
+      container: /dev-impulse-1
+      service: impulse
+      severity: warning
+    startsAt: '2026-11-23T03:43:01.039Z'
+    status: resolved
+  commonAnnotations:
+    description: ERROR-level log entry detected in container /dev-impulse-1 (service
+      impulse).
+    summary: ERROR log detected
+  commonLabels:
+    alertname: ErrorLogDetected
+    container: /dev-impulse-1
+    service: impulse
+    severity: warning
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="ErrorLogDetected"}'
+  groupLabels:
+    alertname: ErrorLogDetected
+  receiver: impulse-mattermost
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-24 03:48:35.685470+00:00
+task_link: ''
+ts: 341uxt5hm7b7frkjj14yqkys8e
+uniq_id: 18db6773-fd8a-54a8-a2f4-71989a352125
+updated: 2026-11-24 03:48:35.685470+00:00
+uuid: 77de21db-c871-58b4-99a2-a4e917c557dd
+version: v3.7.0

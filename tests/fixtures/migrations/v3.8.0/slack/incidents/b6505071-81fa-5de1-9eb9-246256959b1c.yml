@@ -1,0 +1,71 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 0.0
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: C0000000002
+channel_name: prod
+childs: []
+closed: 2026-11-22 18:11:38.423305+00:00
+created: 2026-11-21 14:56:37.801153+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://example.slack.com/archives/C0000000002/p1795272998819109
+messenger_type: slack
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: UPS load is 29% on server-01:9162.
+      summary: High UPS load
+    endsAt: '2026-11-21T18:10:22.564Z'
+    fingerprint: c7b1a4d87e18ceb9
+    generatorURL: http://00d9d5186585:9090/graph?g0.expr=apcupsd_ups_load_percent%7Bjob%3D%22apcupsd%22%7D+%3E+25&g0.tab=1
+    labels:
+      alertname: HighUpsLoad
+      instance: server-01:9162
+      job: apcupsd
+      module: power
+      monitor: prometheus
+      severity: high
+      ups: RT_2000_XL
+    startsAt: '2026-11-21T14:56:07.564Z'
+    status: resolved
+  commonAnnotations:
+    description: UPS load is 29% on server-01:9162.
+    summary: High UPS load
+  commonLabels:
+    alertname: HighUpsLoad
+    instance: server-01:9162
+    job: apcupsd
+    module: power
+    monitor: prometheus
+    severity: high
+    ups: RT_2000_XL
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="HighUpsLoad"}'
+  groupLabels:
+    alertname: HighUpsLoad
+  receiver: impulse-slack
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-22 18:11:38.421318+00:00
+task_link: ''
+ts: '1795272998.819109'
+uniq_id: b6505071-81fa-5de1-9eb9-246256959b1c
+updated: 2026-11-22 18:11:38.421318+00:00
+uuid: 9b3a98b1-9d12-5066-9f5d-c8ec2e548172
+version: v3.7.0

@@ -1,0 +1,71 @@
+assigned_fullname: Alice Smith
+assigned_user: alice
+assigned_user_id: '100000001'
+chain_active_seconds: 346.793684
+chain_enabled: false
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: -1001000000001
+channel_name: prod
+childs: []
+closed: 2026-11-28 14:38:22.269565+00:00
+created: 2026-11-27 07:56:07.843990+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://t.me/c/1000000001/4062/4063
+messenger_type: telegram
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: 'System on server-01:9100 was rebooted less than 5 minutes
+        ago. Uptime: 4m 48s.'
+      summary: System recently rebooted
+    endsAt: '2026-11-27T14:37:06.976Z'
+    fingerprint: 8fe347db589f441b
+    generatorURL: http://b48e0b36d6d9:9090/graph?g0.expr=%28time%28%29+-+node_boot_time_seconds%29+%3C+300&g0.tab=1
+    labels:
+      alertname: SystemRecentlyRebooted
+      instance: server-01:9100
+      job: node
+      module: host
+      monitor: prometheus
+      severity: info
+    startsAt: '2026-11-27T14:32:51.976Z'
+    status: resolved
+  commonAnnotations:
+    description: 'System on server-01:9100 was rebooted less than 5 minutes ago.
+      Uptime: 4m 48s.'
+    summary: System recently rebooted
+  commonLabels:
+    alertname: SystemRecentlyRebooted
+    instance: server-01:9100
+    job: node
+    module: host
+    monitor: prometheus
+    severity: info
+  externalURL: http://9d552c78c533:9093
+  groupKey: '{}/{}:{alertname="SystemRecentlyRebooted"}'
+  groupLabels:
+    alertname: SystemRecentlyRebooted
+  receiver: impulse-telegram
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-28 14:38:22.269249+00:00
+task_link: ''
+ts: 4062/4063
+uniq_id: 6ae7a9c7-c5ef-517f-89e9-cc45f57ba2d8
+updated: 2026-11-28 14:38:22.269249+00:00
+uuid: 425c1d12-2a29-508a-b9ed-f7a2b0b989de
+version: v3.7.0

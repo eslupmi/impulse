@@ -1,0 +1,90 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 0.0
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+- delay: 10.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+- delay: 20.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+- delay: 30.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+- delay: 40.0
+  done: false
+  name: user
+  result: null
+  status: null
+  value: Bob Jones
+channel_id: C0000000001
+channel_name: test_def
+childs: []
+closed: 2026-11-24 11:40:56.375070+00:00
+created: 2026-11-24 11:35:56.282702+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://example.slack.com/archives/C0000000001/p1795520156457759
+messenger_type: slack
+parents: []
+payload:
+  alerts:
+  - annotations:
+      summary: TC 11.9  test incident 01
+    endsAt: '0001-01-01T00:00:00Z'
+    fingerprint: b87894d23054c518
+    generatorURL: http://localhost:9090/graph?test=Test01
+    labels:
+      alertname: Test011
+      instance: qa-01:9100
+      job: qa-
+      service: qa-01
+      severity: info
+    startsAt: '2026-11-24T11:35:56.368Z'
+    status: resolved
+  commonAnnotations:
+    summary: TC 11.9 test incident 01
+  commonLabels:
+    alertname: Test011
+    instance: qa--01:9100
+    job: qa-
+    service: qa-01
+    severity: info
+  externalURL: http://localhost:9093
+  groupKey: '{}:{alertname="Test011"}'
+  groupLabels:
+    alertname: Test011
+    test: TestImpulse
+  receiver: webhook-alerts
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-01 11:40:56.372386+00:00
+task_link: ''
+ts: '1795520156.457759'
+uniq_id: c528649c-1f13-5c89-9c6a-1db7aef34a8a
+updated: 2026-11-24 11:40:56.372386+00:00
+uuid: 4aed68a2-65ce-5537-b72f-b0cc06266706
+version: v3.7.0

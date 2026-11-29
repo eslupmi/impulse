@@ -1,0 +1,72 @@
+assigned_fullname: ''
+assigned_user: ''
+assigned_user_id: ''
+chain_active_seconds: 18002.807159
+chain_enabled: true
+chain_steps:
+- delay: 0.0
+  done: true
+  name: user
+  result: 200
+  status: null
+  value: Alice Smith
+channel_id: C0000000002
+channel_name: prod
+childs: []
+closed: 2026-11-02 03:12:09.806533+00:00
+created: 2026-10-31 22:12:07.110731+00:00
+frozen_by_inhibition: false
+frozen_by_maintenance: false
+frozen_until: null
+frozen_until_source: null
+is_frozen: false
+link: https://example.slack.com/archives/C0000000002/p1793484728394329
+messenger_type: slack
+parents: []
+payload:
+  alerts:
+  - annotations:
+      description: Disk I/O utilization is above 90% on server-01:9100 device
+        sdd.
+      summary: High disk I/O rate
+    endsAt: '2026-11-01T03:09:21.976Z'
+    fingerprint: 9dddea7648d322d1
+    generatorURL: http://b13b34d32063:9090/graph?g0.expr=rate%28node_disk_io_time_seconds_total%5B5m%5D%29+%3E+0.9&g0.tab=1
+    labels:
+      alertname: HighDiskIO
+      device: sdd
+      instance: server-01:9100
+      job: node
+      module: disk
+      monitor: prometheus
+      severity: warning
+    startsAt: '2026-10-31T22:11:36.976Z'
+    status: resolved
+  commonAnnotations:
+    description: Disk I/O utilization is above 90% on server-01:9100 device sdd.
+    summary: High disk I/O rate
+  commonLabels:
+    alertname: HighDiskIO
+    device: sdd
+    instance: server-01:9100
+    job: node
+    module: disk
+    monitor: prometheus
+    severity: warning
+  externalURL: http://52425500d971:9093
+  groupKey: '{}/{}:{alertname="HighDiskIO"}'
+  groupLabels:
+    alertname: HighDiskIO
+  receiver: impulse-slack
+  status: resolved
+  truncatedAlerts: 0
+  version: '4'
+status: closed
+status_enabled: true
+status_update_datetime: 2026-12-02 03:12:09.801489+00:00
+task_link: ''
+ts: '1793484728.394329'
+uniq_id: c64e537e-61c6-5538-8c9b-2504ce404faf
+updated: 2026-11-02 03:12:09.801489+00:00
+uuid: 1526d352-b894-5313-8a3a-6e84dbeca70d
+version: v3.7.0
