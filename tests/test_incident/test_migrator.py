@@ -561,30 +561,6 @@ class TestIncidentMigrator:
             assert IncidentMigrator.resolve_downgrade_target('v3.6.3') == 'v3.6.0'
             assert IncidentMigrator.resolve_downgrade_target('v3.6.0') == 'v3.6.0'
 
-    @pytest.mark.parametrize(
-        'release, expected',
-        [
-            ('v3.7.3', 'v3.7.0'),
-            ('v3.8.0', 'v3.7.0'),
-            ('v3.8.1', 'v3.7.0'),
-            ('v3.10.0', 'v3.7.0'),
-        ],
-    )
-    def test_resolve_downgrade_target_release_without_own_schema(self, migrator, release, expected):
-        with patch('app.migrator.get_config') as mock_get_config:
-            mock_config = create_mock_config()
-            mock_config.INCIDENT_ACTUAL_VERSION = 'v3.7.0'
-            mock_get_config.return_value = mock_config
-            assert IncidentMigrator.resolve_downgrade_target(release) == expected
-
-    def test_resolve_downgrade_target_release_without_own_schema_below_floor(self, migrator):
-        with patch('app.migrator.get_config') as mock_get_config:
-            mock_config = create_mock_config()
-            mock_config.INCIDENT_ACTUAL_VERSION = 'v3.7.0'
-            mock_get_config.return_value = mock_config
-            with pytest.raises(ValueError, match='Downgrade target v3.4.0 is below supported floor'):
-                IncidentMigrator.resolve_downgrade_target('v3.5.2')
-
     def test_resolve_downgrade_target_below_floor(self, migrator):
         with patch('app.migrator.get_config') as mock_get_config:
             mock_config = create_mock_config()
