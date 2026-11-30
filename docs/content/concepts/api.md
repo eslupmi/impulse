@@ -12,42 +12,6 @@ The API is available under the `/api` endpoint. Interactive and schema documenta
 - `/api/docs` - Swagger UI
 - `/api/openapi.json` - OpenAPI schema
 
-### Read endpoints
-
-All read endpoints use GET and return JSON. List endpoints return a map keyed by incident ID or configuration name; item endpoints return one entry or `404` if it is not found.
-
-| Endpoint | Returns |
-| --- | --- |
-| `/api/incidents`, `/api/incidents/{uniq_id}` | Incidents |
-| `/api/users`, `/api/users/{user_name}` | Configured users |
-| `/api/user_groups`, `/api/user_groups/{user_group_name}` | User groups |
-| `/api/groups`, `/api/groups/{group_name}` | Groups |
-| `/api/webhooks`, `/api/webhooks/{webhook_name}` | Webhooks |
-
-### Incident actions
-
-All incident actions use POST and require authentication when UI authentication is enabled.
-Replace `{uniq_id}` with the incident ID.
-
-| Endpoint | JSON body | Action |
-| --- | --- | --- |
-| `/api/incidents/{uniq_id}/freeze` | `{"until": "2099-08-02T18:00:00Z"}` | Manually freeze until an RFC3339 timestamp with a timezone. |
-| `/api/incidents/{uniq_id}/task` | `{}` or no body | Create a task through the configured task management integration. |
-| `/api/incidents/{uniq_id}/assign` | `{"user_id": "U123"}` | Assign a user; `user_id` must be a string. |
-| `/api/incidents/{uniq_id}/unassign` | `{}` or no body | Release an assigned, resolved incident and reset its escalation chain. |
-| `/api/incidents/{uniq_id}/unfreeze` | `{}` or no body | Remove a manual freeze. Maintenance and inhibition freezes cannot be removed here. |
-
-Successful actions return `{"success": true}`. Assignment returns `{"success": false}`
-when the requested user is already assigned. Unassignment returns `{"success": false}`
-when the incident is unassigned or its status is anything other than resolved.
-Task creation returns `{"success": true, "result": ...}` with the integration's result.
-
-Common errors are `401` for a missing session, `404` for an unknown incident, and `422`
-for an invalid assignment or freeze body. Task creation returns `409` if a task already
-exists or is being created. Freeze returns `409` if the incident is already frozen;
-unfreeze returns `409` unless the incident can be manually unfrozen. Assignment and
-freeze return `502` when the messenger cannot apply the action.
-
 ## General endpoints
 
 ### HTTP `/` [GET]
