@@ -357,16 +357,9 @@ class IncidentMigrator:
         return set(cls.MIGRATION_CHAIN.keys()) | set(cls.MIGRATION_CHAIN.values())
 
     @classmethod
-    def resolve_downgrade_target(cls, version_arg: str | None) -> str:
+    def resolve_downgrade_target(cls, version_arg: str) -> str:
         """Resolve CLI --downgrade argument to a schema version."""
-        if version_arg is None or version_arg == '':
-            actual = get_config().INCIDENT_ACTUAL_VERSION
-            previous = cls.REVERSE_MIGRATION_CHAIN.get(actual)
-            if previous is None:
-                raise ValueError(f'No previous schema version to downgrade from {actual}')
-            target = previous
-        else:
-            target = cls._map_release_to_schema(version_arg)
+        target = cls._map_release_to_schema(version_arg)
 
         if not cls._version_at_or_above_floor(target):
             raise ValueError(
@@ -414,7 +407,7 @@ class IncidentMigrator:
         ) is not None
 
 
-def downgrade_incidents_only(version_arg: str | None = None) -> None:
+def downgrade_incidents_only(version_arg: str) -> None:
     """Downgrade all incident files to the resolved target schema and exit."""
     try:
         target_version = IncidentMigrator.resolve_downgrade_target(version_arg)
@@ -456,9 +449,7 @@ class MaintenanceMigrator:
 
     # shortcut: one maintenance schema transition; add a chain when another transition is introduced.
     @classmethod
-    def resolve_downgrade_target(cls, version_arg: str | None) -> str:
-        if version_arg is None or version_arg == '':
-            return cls.LEGACY_VERSION
+    def resolve_downgrade_target(cls, version_arg: str) -> str:
         versions = (cls.LEGACY_VERSION, cls.ACTUAL_VERSION)
         if version_arg in versions:
             return version_arg
@@ -587,7 +578,7 @@ class MaintenanceMigrator:
                 f.write(calendar.to_ical())
 
 
-def downgrade_maintenance(version_arg: str | None = None) -> None:
+def downgrade_maintenance(version_arg: str) -> None:
     try:
         target_version = MaintenanceMigrator.resolve_downgrade_target(version_arg)
     except ValueError as e:
