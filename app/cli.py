@@ -11,7 +11,10 @@ def parse_arguments():
     )
     group.add_argument(
         '--downgrade',
+        nargs='?',
+        const='',
+        default=None,
         metavar='VERSION',
-        help='Downgrade incident and maintenance files to the schema used by release VERSION and exit',
+        help='Downgrade incident and maintenance files one schema step, or to VERSION, and exit',
     )
     return parser.parse_args()

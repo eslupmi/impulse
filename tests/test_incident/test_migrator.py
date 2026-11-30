@@ -550,8 +550,12 @@ class TestIncidentMigrator:
         assert restored_path == uuid_path
 
     def test_resolve_downgrade_target_empty_arg(self, migrator):
-        with pytest.raises(ValueError, match='Unknown version'):
-            IncidentMigrator.resolve_downgrade_target('')
+        with patch('app.migrator.get_config') as mock_get_config:
+            mock_config = create_mock_config()
+            mock_config.INCIDENT_ACTUAL_VERSION = 'v3.7.0'
+            mock_get_config.return_value = mock_config
+            assert IncidentMigrator.resolve_downgrade_target('') == 'v3.6.0'
+            assert IncidentMigrator.resolve_downgrade_target(None) == 'v3.6.0'
 
     def test_resolve_downgrade_target_release_tag(self, migrator):
         with patch('app.migrator.get_config') as mock_get_config:
