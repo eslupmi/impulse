@@ -12,6 +12,18 @@ The API is available under the `/api` endpoint. Interactive and schema documenta
 - `/api/docs` - Swagger UI
 - `/api/openapi.json` - OpenAPI schema
 
+### Read endpoints
+
+All read endpoints use GET and return JSON. List endpoints return a map keyed by incident ID or configuration name; item endpoints return one entry or `404` if it is not found.
+
+| Endpoint | Returns |
+| --- | --- |
+| `/api/incidents`, `/api/incidents/{uniq_id}` | Incidents |
+| `/api/users`, `/api/users/{user_name}` | Configured users |
+| `/api/user_groups`, `/api/user_groups/{user_group_name}` | User groups |
+| `/api/groups`, `/api/groups/{group_name}` | Groups |
+| `/api/webhooks`, `/api/webhooks/{webhook_name}` | Webhooks |
+
 ### Incident actions
 
 All incident actions use POST and require authentication when UI authentication is enabled.
