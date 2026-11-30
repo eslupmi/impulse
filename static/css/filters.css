@@ -37,6 +37,8 @@
     gap: 5px;
     width: fit-content;
     max-width: 100%;
+    /* Extra hover area after the zoom-out icon, so the icons don't vanish when the cursor overshoots */
+    padding-right: 5px;
 }
 
 .original-formatter {
