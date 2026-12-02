@@ -8,6 +8,7 @@ Bugs:
 - Fixed a bug that allowed assignment and task creation for frozen incidents ([issue](https://github.com/eslupmi/impulse/issues/672))
 - Fixed a bug that allowed freeze actions in Telegram on incidents frozen by inhibition ([issue](https://github.com/eslupmi/impulse/issues/673))
 - Fixed a bug where `--downgrade` failed for releases without their own incident schema, such as `--downgrade v3.8.0` ([issue](https://github.com/eslupmi/impulse/issues/689))
+- Fixed a bug where the UI showed a wrong `Frozen until` time ([issue](https://github.com/eslupmi/impulse/issues/706))
 
 ## v3.8.0
 Features:

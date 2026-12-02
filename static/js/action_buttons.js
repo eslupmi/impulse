@@ -29,9 +29,10 @@ function closeFreezePopup() {
 
 document.addEventListener("click", () => closeFreezePopup());
 
-function formatFrozenUntil(isoString) {
-    if (!isoString) return "";
-    const date = new Date(isoString);
+function formatFrozenUntil(unixTimestamp) {
+    if (!unixTimestamp) return "";
+    // The backend sends Unix timestamps in seconds; Date expects milliseconds.
+    const date = new Date(unixTimestamp * 1000);
     const now = new Date();
     const diffMs = date - now;
     const diffDays = diffMs / (1000 * 60 * 60 * 24);
