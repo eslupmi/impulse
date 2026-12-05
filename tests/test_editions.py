@@ -177,9 +177,9 @@ def test_null_condition_and_metadata_do_not_change_the_action():
 def test_selected_editor_assets_are_served_before_common_static(prefix):
     from app import routes
     app = FastAPI()
-    with patch.object(routes, 'get_config', return_value=SimpleNamespace(ui_config=True)):
-        app.include_router(routes.create_router(prefix, app))
-    with TestClient(app) as client:
+    app.include_router(routes.create_router(prefix, app))
+    config = SimpleNamespace(ui_config=True)
+    with patch('app.ui.static.get_config', return_value=config), TestClient(app) as client:
         response = client.get(f'{prefix}/static/edition/js/chain_conditions.js')
         assert response.status_code == 200
         assert 'mountCondition' in response.text
@@ -193,7 +193,6 @@ def test_missing_edition_assets_fail_router_creation(tmp_path):
     from app import routes
     original = routes.resource_directory
     app = FastAPI()
-    with patch.object(routes, 'get_config', return_value=SimpleNamespace(ui_config=True)), \
-            patch.object(routes, 'resource_directory', side_effect=lambda name: tmp_path if name.endswith('/static') else original(name)), \
+    with patch.object(routes, 'resource_directory', side_effect=lambda name: tmp_path if name.endswith('/static') else original(name)), \
             pytest.raises(RuntimeError, match='Missing static assets'):
         routes.create_router('', app)

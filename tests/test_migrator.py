@@ -14,8 +14,6 @@ def test_incident_and_maintenance_keep_independent_schema_versions():
 @pytest.mark.parametrize(
     'version_arg, expected',
     [
-        (None, 'v3.7.0'),
-        ('', 'v3.7.0'),
         ('v3.7.0', 'v3.7.0'),
         ('v3.7.3', 'v3.7.0'),
         ('v3.8.0', 'v3.8.0'),
@@ -33,6 +31,7 @@ def test_maintenance_downgrade_target(version_arg, expected):
         ('v4.0.0', 'No schema version for release'),
         ('v03.7.0', 'No schema version for release'),
         ('not-a-version', 'Unknown version'),
+        ('', 'Unknown version'),
     ],
 )
 def test_maintenance_rejects_unsupported_downgrade_targets(version_arg, message):

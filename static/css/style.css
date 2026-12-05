@@ -148,6 +148,20 @@ strong {
     border-bottom: 1px solid var(--table-border) !important;
 }
 
+#data-table .tabulator-row[aria-expanded] {
+    cursor: pointer;
+}
+
+#data-table .tabulator-row:focus-visible {
+    outline: 2px solid var(--link-primary);
+    outline-offset: -2px;
+    z-index: 1;
+}
+
+#data-table .tabulator-row :is(.original-formatter, .pill-label) {
+    cursor: text;
+}
+
 .tabulator-row .tabulator-cell {
     border-right: none !important;
     font-size: 16px;
@@ -210,11 +224,13 @@ strong {
 }
 
 #scrollable-filters.has-filters {
-    padding-right: 5px;
+    /* 4px + the 8px #filter-wrapper gap = the 12px gap between badges. */
+    padding-right: 4px;
 }
 
 /* Filters Container */
 #filter-container {
+    direction: rtl;
     overflow-x: auto;
     overflow-y: hidden;
     scroll-behavior: smooth;
@@ -222,6 +238,12 @@ strong {
     scrollbar-width: none;
     flex: 1;
     min-width: 0;
+    /* Make room for the corner buttons without raising the toolbar height. */
+    margin-block: -12px;
+    padding-block: 12px;
+    /* Let #filter-list's right padding (room for the last close button) overlap
+       the gap before the input, so it doesn't widen that gap. */
+    margin-right: -12px;
 }
 
 #filter-container::-webkit-scrollbar {
@@ -229,11 +251,12 @@ strong {
 }
 
 #filter-list {
+    direction: ltr;
     display: flex;
     align-items: center;
     gap: 12px;
     width: max-content;
-    margin-left: auto;
+    padding-right: 12px;
 }
 
 /* Arrow Wrappers */
@@ -303,8 +326,7 @@ strong {
     font-size: 16px;
     height: 100%;
     line-height: 20px;
-    max-width: 276px;
-    min-width: 276px;
+    width: min(276px, 50vw);
 }
 
 #filter-input::placeholder {
@@ -373,6 +395,7 @@ strong {
 .link-field a {
     color: var(--link-primary);
     text-decoration: none;
+    cursor: pointer;
 }
 
 .link-field a:hover {
@@ -464,8 +487,47 @@ strong {
 
 /* Remove Filter Button */
 .filter-badge span.cross {
-    cursor: pointer;
     margin-left: 5px;
+}
+
+#filter-list .filter-badge {
+    position: relative;
+}
+
+#filter-list .cross {
+    position: absolute;
+    top: 0;
+    right: 0;
+    transform: translate(50%, -50%);
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--search-icon-color);
+    color: var(--bg-header);
+    /* Stays hoverable while hidden: after a removal the neighbour's button lands
+       under the cursor (partly outside its badge) and must reveal itself. */
+    opacity: 0;
+    /* Hide 200ms after hover is lost; no fade. */
+    transition: opacity 0s linear 200ms;
+}
+
+/* Show the close button only for the hovered (or keyboard-focused) filter. */
+#filter-list .filter-badge:hover .cross,
+#filter-list .cross:focus-visible {
+    opacity: 1;
+    transition-delay: 0s;
+}
+
+/* Shift the button slightly toward the background: a light one darkens, a dark one lightens. */
+#filter-list .cross:hover {
+    background: color-mix(in srgb, var(--search-icon-color) 80%, var(--bg-header));
+}
+
+#filter-list .cross::before,
+#filter-list .cross::after {
+    height: 10px;
+    background: currentColor;
 }
 
 .filter-badge.removed {
@@ -492,32 +554,6 @@ strong {
 
 .tabulator-row .tabulator-responsive-collapse {
     border: 0px solid var(--border-secondary);
-}
-
-/* Alerts Count Column */
-.alerts-count-column {
-    display: inline-flex !important;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-}
-
-/* Alerts Count Circle */
-.alerts-count-circle {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 1.5px solid var(--alerts-count-circle-color);
-    color: var(--alerts-count-circle-text);
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 10px;
-}
-
-.alerts-count-circle > span {
-    transform: translateY(-0.5px);
 }
 
 .filter-controls {
@@ -927,9 +963,16 @@ strong {
 }
 
 .status-indicator {
+    --segment-gap: 2px;
+    --segment-step: calc((100% + var(--segment-gap)) / var(--alert-segments, 1));
     display: inline-block;
     width: 6px;
     height: 35px;
+    mask-image: repeating-linear-gradient(
+        to bottom,
+        black 0 calc(var(--segment-step) - var(--segment-gap)),
+        transparent calc(var(--segment-step) - var(--segment-gap)) var(--segment-step)
+    );
 }
 
 .status-indicator.firing {
