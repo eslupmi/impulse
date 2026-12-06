@@ -30,10 +30,6 @@ To resolve incidents faster, you can add documentation links to your alerts. To 
 
 IMPulse will display the runbook link in the incident view (see [body](incident.md#messages-structure)). You can change the format to a convenient one and [redefine](../config_file.md#messengertemplate_files) template files.
 
-#### alert statuses
-
-The default **body** template marks resolved alerts: when some alerts of the incident are already `resolved` (`payload.alerts[].status`), they are followed by `:white_check_mark:` in Slack and Mattermost and ✅ in Telegram. Firing alerts are shown without an icon. The marks are shown only while the incident is `firing` or `unknown`: they disappear when it becomes `resolved` or `closed`.
-
 ## Thread messages
 
 Every message IMPulse posts into an incident thread is rendered from its own template file. Template files are located in `./thread_templates` and are named `<messenger.type>_<template>.j2`, so each messenger has its own version of every message.
