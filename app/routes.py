@@ -1,6 +1,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
+from hashlib import sha256
 
 from fastapi import (
     APIRouter,
@@ -16,6 +17,7 @@ from fastapi.templating import Jinja2Templates
 from app.api.models import AssignmentRequest, FreezeRequest
 from app.api.router import create_api_router
 from app.config.config import get_config, reload_config
+from app.edition import EDITION
 from app.im.chain.ui_chains_store import ui_chains_store
 from app.logging import logger
 from app.maintenance.store import get_maintenance_store
@@ -88,10 +90,16 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
     static_version = None
     if fastapi_app:
         static_directory = resource_directory("static")
+        edition_static = resource_directory(f"{EDITION}/static")
+        if not (edition_static / "js/chain_conditions.js").is_file():
+            raise RuntimeError(f"Missing static assets for the {EDITION} edition")
         static_files = VersionedStaticFiles(directory=static_directory)
-        static_version = static_files.version
+        edition_files = VersionedStaticFiles(directory=edition_static)
+        static_version = sha256((static_files.version + edition_files.version).encode()).hexdigest()
         static_base = f"{http_prefix}/static/{static_version}"
+        fastapi_app.mount(f"{static_base}/edition", edition_files, name="versioned_edition_static")
         fastapi_app.mount(static_base, static_files, name="versioned_static")
+        fastapi_app.mount(f"{http_prefix}/static/edition", UIStaticFiles(directory=edition_static), name="edition-static")
         fastapi_app.mount(f"{http_prefix}/static", UIStaticFiles(directory=static_directory), name="static")
         ui_templates = Jinja2Templates(directory=static_directory)
 

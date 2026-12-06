@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.edition import EDITION
 from app.resources import resource_directory
 from app.routes import create_router
 
@@ -18,8 +19,14 @@ def static_directory(tmp_path):
 
 
 @pytest.fixture
-def make_client(monkeypatch, static_directory):
-    monkeypatch.setattr("app.routes.resource_directory", lambda name: static_directory)
+def edition_static_directory(tmp_path):
+    name = f"{EDITION}/static"
+    return shutil.copytree(resource_directory(name), tmp_path / name)
+
+
+@pytest.fixture
+def make_client(monkeypatch, tmp_path, static_directory, edition_static_directory):
+    monkeypatch.setattr("app.routes.resource_directory", lambda name: tmp_path / name)
     monkeypatch.setattr("app.routes.get_config", lambda: SimpleNamespace(ui_config=True))
     monkeypatch.setattr("app.ui.static.get_config", lambda: SimpleNamespace(ui_config=True))
 
@@ -68,6 +75,7 @@ def test_html_revalidates_and_all_local_assets_are_versioned(make_client, http_p
             pending.extend(urljoin(url, dependency) for dependency in imports)
 
     assert f"{static_base}/js/table.js" in visited
+    assert f"{static_base}/edition/js/chain_conditions.js" in visited
     asset = client.get(entrypoint)
     cached = client.get(entrypoint, headers={"If-None-Match": asset.headers["etag"]})
     assert cached.status_code == 304
@@ -127,6 +135,19 @@ def test_asset_additions_renames_and_removals_change_version(make_client, static
     assert main_url(make_client()) == original_url
 
 
+def test_edition_asset_changes_version(make_client, edition_static_directory):
+    original_url = main_url(make_client())
+    asset_path = "js/chain_conditions.js"
+    asset = edition_static_directory / asset_path
+    content = asset.read_bytes() + b"\n"
+    asset.write_bytes(content)
+    client = make_client()
+    updated_url = main_url(client)
+    assert updated_url != original_url
+    edition_url = f"{updated_url.removesuffix('/js/main.js')}/edition/{asset_path}"
+    assert client.get(edition_url).content == content
+
+
 def test_version_stays_stable_across_restarts_and_mtime_changes(make_client, static_directory):
     original_url = main_url(make_client())
     asset = static_directory / "js/table.js"
@@ -147,3 +168,6 @@ def test_disabled_ui_does_not_serve_static_files(monkeypatch):
     versioned_url = app.url_path_for("versioned_static", path="js/main.js")
     assert client.get(versioned_url).status_code == 404
     assert client.get("/static/js/main.js").status_code == 404
+    versioned_edition_url = app.url_path_for("versioned_edition_static", path="js/chain_conditions.js")
+    assert client.get(versioned_edition_url).status_code == 404
+    assert client.get("/static/edition/js/chain_conditions.js").status_code == 404
