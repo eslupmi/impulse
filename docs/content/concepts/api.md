@@ -121,19 +121,23 @@ GET `/ui_config` - UI table and display configuration.
 GET `/chains_config` - messenger escalation chains, users, groups, webhooks, and timezone settings used by the UI. Authentication required when auth is enabled.
 
 !!! warning
-    Will be moved under `/api` since `v4.0.0`
+    `/assignment_users`, `/incidents`, `/task`, `/freeze`, and `/unfreeze` will be removed in `v4.0.0`.
+    Use their `/api` equivalents for new integrations. `/assign` remains supported; the UI will switch
+    to `/api/incidents/{uniq_id}/assign` and `/api/incidents/{uniq_id}/unassign` in `v4.0.0`.
 
-GET `/assignment_users` - users that can be assigned to incidents.
+GET `/assignment_users` - the same configured-user map as GET `/api/users`, keyed by configuration name.
+Each user has an `id` (a string or number, depending on the messenger), `full_name`, `exists`, and other profile fields.
+The UI offers users whose `exists` is true.
 
-GET `/incidents` - serialized list of current incidents.
+GET `/incidents` - the same serialized incident map as GET `/api/incidents`.
 
-POST `/assign` - assign or unassign a user on an incident (`uniq_id`, `user_id`; `""` to unassign). Authentication required when auth is enabled.
+POST `/assign` - assign a user to an incident (`uniq_id`, `user_id`). Pass an empty `user_id` to release an assigned, resolved incident. Authentication required when auth is enabled.
 
-POST `/task` - create a task for an incident (`uniq_id`). Authentication required when auth is enabled.
+POST `/task` - create a task for an incident (`uniq_id`), with the same result as POST `/api/incidents/{uniq_id}/task`. Authentication required when auth is enabled.
 
-POST `/freeze` - freeze an incident (`uniq_id`, `freeze_option`: `tomorrow`, `next_monday`, `month`, `6months`). Authentication required when auth is enabled.
+POST `/freeze` - freeze an incident (`uniq_id`, `freeze_option`: `tomorrow`, `next_monday`, `month`, `6months`), with the same result as POST `/api/incidents/{uniq_id}/freeze`. The legacy input retains UI presets; the API accepts an explicit `until` timestamp. Authentication required when auth is enabled.
 
-POST `/unfreeze` - unfreeze a manually frozen incident (`uniq_id`). Authentication required when auth is enabled.
+POST `/unfreeze` - unfreeze a manually frozen incident (`uniq_id`), with the same result as POST `/api/incidents/{uniq_id}/unfreeze`. Authentication required when auth is enabled.
 
 POST `/release` - release a resolved assigned incident (`uniq_id`). Authentication required when auth is enabled.
 
