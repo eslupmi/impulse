@@ -32,7 +32,7 @@ IMPulse will display the runbook link in the incident view (see [body](incident.
 
 #### alert statuses
 
-The default **body** template marks resolved alerts: when some alerts of the incident are already `resolved` (`payload.alerts[].status`), their lines start with `:white_check_mark:` in Slack and Mattermost and ✅ in Telegram. Firing alerts are shown without an icon.
+The default **body** template marks resolved alerts: when some alerts of the incident are already `resolved` (`payload.alerts[].status`), they are followed by `:white_check_mark:` in Slack and Mattermost and ✅ in Telegram. Firing alerts are shown without an icon.
 
 ## Thread messages
 
