@@ -377,15 +377,16 @@ class IncidentMigrator:
         if not match:
             raise ValueError(f'Unknown version: {version}')
 
-        major, minor, _ = match.groups()
-        prefix = f'v{major}.{minor}.'
-        candidates = sorted(
-            v for v in schemas
-            if v.startswith(prefix) and _VERSION_RE.match(v)
-        )
+        release = tuple(int(x) for x in match.groups())
+        candidates = [
+            (tuple(int(x) for x in schema_match.groups()), schema)
+            for schema in schemas
+            if (schema_match := _VERSION_RE.match(schema))
+        ]
+        candidates = [candidate for candidate in candidates if candidate[0] <= release]
         if not candidates:
             raise ValueError(f'No schema version for release {version}')
-        return candidates[0]
+        return max(candidates)[1]
 
     @staticmethod
     def _version_at_or_above_floor(version: str) -> bool:

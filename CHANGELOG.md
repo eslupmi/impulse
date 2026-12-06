@@ -1,17 +1,29 @@
 # Changelog
 
+## v3.8.1
+
+### Bugs
+- Closing or deleting an old incident no longer evicts the active incident with the same groupLabels, which caused duplicate incidents ([#638](https://github.com/eslupmi/impulse/issues/638))
+- Repeated firing alerts no longer duplicate pending chain steps ([#668](https://github.com/eslupmi/impulse/issues/668))
+- `POST /task` returns `502` instead of `200` when task creation fails ([#670](https://github.com/eslupmi/impulse/issues/670))
+- Frozen incidents can no longer be assigned or get tasks ([#672](https://github.com/eslupmi/impulse/issues/672))
+- [_Telegram_] Freeze actions are no longer available on incidents frozen by inhibition ([#673](https://github.com/eslupmi/impulse/issues/673))
+- `--downgrade` works for releases without their own incident schema, e.g. `--downgrade v3.8.0` ([#689](https://github.com/eslupmi/impulse/issues/689))
+- UI shows the correct `Frozen until` time ([#706](https://github.com/eslupmi/impulse/issues/706))
+
 ## v3.8.0
-Features:
+
+### Features
 - Added [S3](https://impulse.bot/docs/v3.8.0/concepts/storage/#s3) support
 
-Tasks:
+### Tasks
 - Extracted messenger code into separate [impulse-messengers](https://github.com/eslupmi/impulse-messengers) libraries
 - Restored the missing [incident.notifications.unfreeze](https://impulse.bot/docs/v3.8.0/config_file/#incidentnotificationsunfreeze) option
 - Removed automatic formatting of UI filters
 - Python `3.12` is now the only supported version
 - More detailed startup error logs
 
-Bugs:
+### Bugs
 - Fixed a maintenance bug that showed an `owner_id is required` error
 - Fixed [incorrect](https://github.com/eslupmi/impulse/issues/585) matcher behaviour in inhibit rules
 - Fixed a [bug](https://github.com/eslupmi/impulse/issues/600) that prevented users not listed in `impulse.yml` from taking incidents
@@ -21,11 +33,13 @@ Bugs:
 - Fixed a [bug](https://github.com/eslupmi/impulse/issues/643) where the chain user was not notified when an incident returned to `firing` after being `resolved` and unassigned
 
 ## v3.7.1
-Changes:
+
+### Changes
 - Fix `--check` to exit after validating the configuration
 
 ## v3.7.0
-Changes:
+
+### Changes
 - Added templates for all [thread messages](https://impulse.bot/docs/v3.7.0/concepts/templates/#thread-messages)
 - Added instance names to [new_firing](https://impulse.bot/docs/v3.7.0/config_file/#incidentnotificationsnew_firing) and [partial_resolved](https://impulse.bot/docs/v3.7.0/config_file/#incidentnotificationspartial_resolved) notifications
 - Updated [assignment](https://impulse.bot/docs/v3.7.0/concepts/templates/#incident_notifications_assignment) template to show who assigned the incident
@@ -40,22 +54,26 @@ Changes:
 - Removed **NotDefined** thread messages for chain objects not defined in the config; a WARNING log is emitted instead
 
 ## v3.6.3
-Changes:
+
+### Changes
 - Clean up orphaned parent/child incidents on startup and reload
 - [_Telegram_] Fix links format in templates
 
 ## v3.6.2
-Changes:
+
+### Changes
 - Added webhook step to UI chains
 
 ## v3.6.1
-Changes:
+
+### Changes
 - Fix maintenance moving
 - Fix style problems
 - Fix links style problems
 
 ## v3.6.0
-Changes:
+
+### Changes
 - UI update
 - Filters became editable
 - Added browser timezone for UI Chains and Maintenance
@@ -66,11 +84,13 @@ Changes:
 - Fix bug in reload
 
 ## v3.5.1
-Changes:
+
+### Changes
 - [_Mattermost_] Added workaround for links rendering bug on mobile
 
 ## v3.5.0
-Changes:
+
+### Changes
 - Added support for messenger [authentication](https://impulse.bot/docs/v3.5.0/guides/authentication/)
 - Added standard incident action buttons to the UI
 - Added support for [UI chains](https://impulse.bot/docs/v3.5.0/config_file/#ui-chains)
@@ -80,11 +100,13 @@ Changes:
 - Fixed bugs
 
 ## v3.4.1
-Changes:
+
+### Changes
 - [_Slack_, _Mattermost_] Fixed assignment notification [bug](https://github.com/eslupmi/impulse/issues/428)
 
 ## v3.4.0
-Changes:
+
+### Changes
 - [Inhibition](https://impulse.bot/docs/v3.4.0/concepts/inhibition/) mechanism to suppress child Incidents
 - [_Slack_, _Mattermost_] Added [support](https://impulse.bot/docs/v3.4.0/config_file/#messengergroups) for custom user groups
 
@@ -107,7 +129,8 @@ Changes:
 - Fixed concurrent execution of multiple chain steps
 
 ## v3.3.0
-Changes:
+
+### Changes
 - Implemented [Freeze](https://impulse.bot/docs/v3.3.0/buttons/#freeze) mechanism ([silence](https://prometheus.io/docs/alerting/latest/alertmanager/#silences) analog)
 - Added Prometheus [metrics](https://impulse.bot/docs/v3.3.0/api/#http-metrics-get)
 - Removed log formatting
@@ -116,7 +139,8 @@ Changes:
 - Removed [header](https://impulse.bot/docs/v3.3.0/concepts/incident/#__tabbed_1_3) from all Telegram thread messages
 
 ## v3.2.0
-Changes:
+
+### Changes
 - Added Jira support ([docs](https://impulse.bot/docs/v3.2.0/task_management/))
 - Added historical data support ([docs](https://impulse.bot/docs/v3.2.0/config_file/#incidenttimeoutsclosed))
 - Added support for `standby` IMPulse server ([docs](https://impulse.bot/docs/v3.2.0/ha/#two-instances))
@@ -126,21 +150,24 @@ Changes:
 - Removed Python 3.9 support
 
 ## v3.1.0
-Changes:
+
+### Changes
 - Added JSON support for webhooks ([docs](https://impulse.bot/docs/v3.1.0/config_file/#webhooksjson))
 - Added Grafana as an alert source ([docs](https://impulse.bot/docs/v3.1.0/grafana/))
 - IMPulse continue work on full (read-only) filesystem ([docs](https://impulse.bot/docs/v3.1.0/ha/))
 - Switch to slim python docker image
 
-Thanks:
+### Thanks
 - https://github.com/zorek187 for implementing read-only filesystem support
 
 ## v3.0.1
-Changes:
+
+### Changes
 - Fixed bug in scheduled chains
 
 ## v3.0.0
-Upgrade instructions:
+
+### Upgrade instructions
 - Rename `application` with `messenger` in **impulse.yml**
 - Check your configuration using `python -m main --check` before restart
 - To use the **reload** functionality ([docs](https://impulse.bot/docs/v3.0.0/check/)), you need to change the startup command to `python -m main` for non-containerized installation
@@ -148,7 +175,7 @@ Upgrade instructions:
 - Move `incident.alerts_resolved_notifications` to `incident.notifications.partial_resolved` option in **impulse.yml**
 - Rename `last_state` to `payload` in [ui.columns[].value](https://impulse.bot/docs/v3.0.0/config_file/#uicolumnsvalue) if you use it
 
-Changes:
+### Changes
 - Added config validation and `--check` option support ([docs](https://impulse.bot/docs/v3.0.0/check/))
 - Added reloading configuration support using `HUP` signal
 - Added Helm chart ([Artifactory Hub](https://artifacthub.io/packages/helm/impulse/impulse))
@@ -163,71 +190,84 @@ Changes:
 - Documentation now defaults to stable version instead of latest
 - Updated documentation
 
-Thanks:
+### Thanks
 - https://github.com/zorek187 for Helm chart realisation
 
 ## v2.8.0
-Changes:
+
+### Changes
 - Interface updated. Added incident details. Improved font readability
 - Added assigned user's full name ([example](https://github.com/eslupmi/impulse/blob/183e75974167b403c3f46049a5e11ac35253b24b/examples/impulse.slack.advanced.yml#L92))
 - Added notifications in thread about user assignment ([docs](https://impulse.bot/docs/v2.8.0/config_file/#incidentnotificationsassignment))
 - Fixed template bugs
 
 ## v2.7.0
-Changes:
+
+### Changes
 - Added online / offline status indicator in the UI
 - Added `application.type: none` support for running IMPulse without messenger integration ([docs](https://impulse.bot/docs/v2.7.0/config_file/#applicationtype))
 - Removed update check functionality
 
 ## v2.6.0
-Changes:
+
+### Changes
 - [UI](https://impulse.bot/docs/v2.6.0/ui/) with multi-column sorting and value-based [highlighting](https://impulse.bot/docs/v2.6.0/config_file/#uicolors)
 - Switched to `asyncio` for asynchronous processing
 - Updated documentation and added table of contents
 
 ## v2.5.3
-Changes:
+
+### Changes
 - Refactor matcher logic to simplify condition checks and avoid applying regex to `None`
 
 ## v2.5.2
-Changes:
+
+### Changes
 - Fixed issue with parsing HTML description in Google Calendar events
 
 ## v2.5.1
-Changes:
+
+### Changes
 - Fixed incorrect warning about chain `None`
 - Fixed a bug related to scheduled chains
 
 ## v2.5.0
-Changes:
+
+### Changes
 - Support for nested chains
 - Documentation updated
 
 ## v2.4.0
-Changes:
+
+### Changes
 - Added Google Calendar support ([docs](https://impulse.bot/docs/v2.4.0/google/))
 - Updated logic for **Take It** / **Release** button ([docs](https://impulse.bot/docs/v2.4.0/howto/#buttons))
 - Added logging for button events
 - [Telegram] Fixed incident link
 
 ## v2.3.1
-Changes:
+
+### Changes
 - [Telegram] Disabled **update available** functionality
 
 ## v2.3.0
-Changes:
+
+### Changes
 - Added [Telegram](https://telegram.org) support
 
 ## v2.2.0
-Changes:
+
+### Changes
 - Documentation moved to this repository
 
 ## v2.1.0
-Changes:
+
+### Changes
 - Added support for scheduled chains ([docs](https://impulse.bot/docs/stable/config_file/#schedule-chain))
 
 ## v2.0.0
-Upgrade instructions:
+
+### Upgrade instructions
 - Modify `application.users`. Define users by their IDs instead of names ([docs](https://impulse.bot/docs/stable/config_file/#users))
 - Add `application.channels` and define channels explicitly ([docs](https://impulse.bot/docs/stable/config_file/#channels))
 - Replace Docker image `ghcr.io/ditsi/impulse` with `ghcr.io/eslupmi/impulse`
@@ -235,7 +275,7 @@ Upgrade instructions:
 - [Mattermost] Rename `application.url` to `application.address` ([docs](https://impulse.bot/docs/stable/config_file/#all-options))
 - [Mattermost] Move `url` under `application` and rename it to `impulse_address` ([docs](https://impulse.bot/docs/stable/config_file/#all-options))
 
-Changes:
+### Changes
 - Replaced **Chain** button with **Take It** / **Release**
 - New behavior. The **Release** button restarts the chain from scratch
 - Added `assigned to` field in templates with the user currently working on the incident
@@ -244,12 +284,14 @@ Changes:
 - Updated configuration file format
 
 ## v1.5.0
-Changes:
+
+### Changes
 - Added webhook timeout handling
 - Fixed all known bugs
 
 ## v1.4.0
-Changes:
+
+### Changes
 - Major notifications format update
 - Added notifications for new `firing` and some `resolved` alerts in existing incidents
 - Added documentation links in notification messages
@@ -257,24 +299,28 @@ Changes:
 - Minor bug fixes
 
 ## v1.3.1
-Changes:
+
+### Changes
 - Fixed **update available** notification
 
 ## v1.3.0
-Changes:
+
+### Changes
 - Added support for private channels
 - Switched [status_icons](https://github.com/eslupmi/impulse/blob/develop/templates/slack_status_icons.j2) to use `incident.status` instead of `payload.status`
 - Use specific Slack workspace in incident links
 
 ## v1.2.0
-Changes:
+
+### Changes
 - Enabled use of incident object attributes in templates and webhooks
 - Template refactoring
 - Added runbook link to message templates
 - Fixed user notifications for undefined users
 
 ## v1.1.0
-Changes:
+
+### Changes
 - Added webhook notifications to instant messengers
 - Major refactoring
 - Switched to WSGI for running the app
@@ -282,28 +328,33 @@ Changes:
 - Logging improvements
 
 ## v1.0.4
-Changes:
+
+### Changes
 - [Mattermost] Fixed @mention formatting
 
 ## v1.0.3
-Changes:
+
+### Changes
 - [Mattermost] Increased pagination limit for API requests
 
 ## v1.0.2
-Changes:
+
+### Changes
 - [Mattermost] Increased API limit from 60 to 1000 for `/api/v4/teams/<team_id>/channels`
 
 ## v1.0.1
-Changes:
+
+### Changes
 - [Slack] Increased API limit from 100 to 1000 for `api/conversations.list`
 
 ## v1.0.0
-Upgrade instructions:
+
+### Upgrade instructions
 - Remove the `check_updates` option from **impulse.yml**
 - Remove `application.message_template`, use `application.template_files` instead
 - Rename `webhook.user` to `webhook.auth`
 
-Changes:
+### Changes
 - New incident message structure with `status_icons`, `header`, and `body`
 - Added template files for incident message components
 - Updated **impulse.yml** format
@@ -314,14 +365,16 @@ Changes:
 - Fixed `user_group` notifications
 
 ## v0.6.0
-Changes:
+
+### Changes
 - Added release notes to the **update available** message
 - [Mattermost] Fixed update message functionality
 - [Mattermost] Fixed user notification for users without a first name
 - [Mattermost] Fixed bug where a declared user did not exist in the messenger
 
 ## v0.5.0
-Changes:
+
+### Changes
 - [Mattermost] Replaced button icons
 - [Mattermost] Config now uses the displayed team name
 - [Mattermost] Fixed error in **user not found** logic for `user_groups`
