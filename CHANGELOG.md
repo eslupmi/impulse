@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.9.0
+
+### Features
+- Incident body shows the status of every alert ([#697](https://github.com/eslupmi/impulse/issues/697))
+
 ## v3.8.1
 
 ### Bugs
