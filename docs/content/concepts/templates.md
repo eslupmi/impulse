@@ -32,14 +32,7 @@ IMPulse will display the runbook link in the incident view (see [body](incident.
 
 #### alert statuses
 
-The default **body** template shows the status of every alert in the incident: each alert line starts with an icon of its Alertmanager status (`payload.alerts[].status`), the same icons as the incident status uses:
-
-| Status | Slack / Mattermost | Telegram |
-|---|---|---|
-| `firing` | `:fire:` | 🔥 |
-| `resolved` | `:white_check_mark:` | ✅ |
-
-The incident status (in **status icons** and **header**) is calculated for the whole alert group and can differ from the status of a single alert, e.g. an incident stays `firing` while some of its alerts are already `resolved`.
+The default **body** template marks resolved alerts: when some alerts of the incident are already `resolved` (`payload.alerts[].status`), their lines start with `:white_check_mark:` in Slack and Mattermost and ✅ in Telegram. Firing alerts are shown without an icon.
 
 ## Thread messages
 
