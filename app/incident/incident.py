@@ -165,17 +165,12 @@ class Incident:
         self.chain_enabled = True
         self.dump()
 
-    def freeze(self, until: datetime, user, source: FreezeSource):
-        """Freeze the incident until the specified datetime (preserves underlying status)
-        Assigns the user who froze the incident (when provided) and disables chains.
-        When user is None (auto-freeze sources like maintenance) assignee fields are kept."""
+    def freeze(self, until: datetime, source: FreezeSource):
+        """Freeze the incident until the specified datetime (preserves underlying status) and disable chains.
+        Assignee fields are kept: a manual freeze assigns the user beforehand with the messenger name."""
         self.accumulate_chain_time(self.updated)
         self.frozen_until = until
         self.frozen_until_source = source.value
-        if user is not None:
-            self.assigned_user_id = user.id
-            self.assigned_user = user.username
-            self.assigned_fullname = user.name
         self.chain_enabled = False
         self.dump()
         logger.info("Incident frozen", extra={'uniq_id': self.uniq_id, 'frozen_until': until})

@@ -559,11 +559,10 @@ class Application:
         return self.provider.user_url(profile, ProviderIdentity(self.public_url, self.team))
 
     async def apply_time_freeze(
-            self, incident_: 'Incident', until: datetime, user, queue_: 'AsyncQueue',
-            source: FreezeSource,
+            self, incident_: 'Incident', until: datetime, queue_: 'AsyncQueue', source: FreezeSource,
     ):
         """Core time-based freeze used by manual freeze, maintenance and other auto sources."""
-        incident_.freeze(until, user, source)
+        incident_.freeze(until, source)
         await queue_.delete_by_id(incident_.uniq_id, delete_steps=True, delete_status=False)
         await queue_.put(until, QueueItemType.UNFREEZE, incident_.uniq_id, data=source.value)
 
@@ -585,8 +584,7 @@ class Application:
             freeze_time = calculate_freeze_time(freeze_option, general, timezone_str)
         if user_id and not await self.fetch_and_assign_user_name(incident_, user_id, dump=False):
             return False
-        cached_user = self.users.get_user_by_id(user_id) if self.users is not None and user_id else None
-        await self.apply_time_freeze(incident_, freeze_time, cached_user, queue_, source=FreezeSource.TIME)
+        await self.apply_time_freeze(incident_, freeze_time, queue_, source=FreezeSource.TIME)
         await self.post_freeze_notification(incident_, ui_user=ui_user)
         return True
 

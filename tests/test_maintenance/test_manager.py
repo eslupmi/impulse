@@ -117,7 +117,7 @@ class TestMaintenanceManager:
 
         assert MAINTENANCE_PARENT_SENTINEL in incident.parents
         application.apply_time_freeze.assert_awaited_once_with(
-            incident, window.ends_at, user=None, queue_=manager.queue, source=FreezeSource.MAINTENANCE
+            incident, window.ends_at, queue_=manager.queue, source=FreezeSource.MAINTENANCE
         )
         application.update_incident_message.assert_not_called()
 
@@ -133,7 +133,7 @@ class TestMaintenanceManager:
 
         assert MAINTENANCE_PARENT_SENTINEL in incident.parents
         application.apply_time_freeze.assert_awaited_once_with(
-            incident, window.ends_at, user=None, queue_=manager.queue, source=FreezeSource.MAINTENANCE
+            incident, window.ends_at, queue_=manager.queue, source=FreezeSource.MAINTENANCE
         )
         application.update_incident_message.assert_awaited_once_with(incident)
 
@@ -148,7 +148,7 @@ class TestMaintenanceManager:
         await manager.process_incident(incident)
 
         application.apply_time_freeze.assert_awaited_once_with(
-            incident, second.ends_at, user=None, queue_=manager.queue, source=FreezeSource.MAINTENANCE
+            incident, second.ends_at, queue_=manager.queue, source=FreezeSource.MAINTENANCE
         )
 
     @pytest.mark.asyncio

@@ -163,7 +163,7 @@ class MaintenanceManager:
             return
 
         await self.application.apply_time_freeze(
-            incident, coverage_end, user=None, queue_=self.queue, source=FreezeSource.MAINTENANCE
+            incident, coverage_end, queue_=self.queue, source=FreezeSource.MAINTENANCE
         )
         logger.info(
             "Maintenance time freeze applied",
