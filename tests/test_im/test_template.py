@@ -1,4 +1,6 @@
 """Unit tests for thread template loader and Jinja context."""
+import re
+
 from app.im import template
 from app.jinja_template import JinjaTemplate
 
@@ -171,11 +173,12 @@ class TestThreadTemplates:
             ('2026-12-01T10:00:00Z', '2026-12-03T13:59:00Z', '2d 3h'),
             ('2026-12-01T10:00:00Z', '2026-12-02T10:59:00Z', '1d'),
         ]
-        for messenger in ('slack', 'mattermost', 'telegram'):
+        for messenger, close in (('slack', '*'), ('mattermost', '**'), ('telegram', '</b>')):
             for starts_at, ends_at, expected in cases:
                 text = self._render_status_update(
                     messenger, 'resolved', [{'startsAt': starts_at, 'endsAt': ends_at}])
-                assert text.endswith(f'  |  it was firing for {expected}'), (messenger, expected, text)
+                assert text.startswith('update: ') and 'status' not in text, text
+                assert text.endswith(f'resolved{close} [{expected}]'), (messenger, expected, text)
 
     def test_status_update_firing_duration_spans_all_alerts(self):
         alerts = [
@@ -183,15 +186,15 @@ class TestThreadTemplates:
             {'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T10:12:00Z'},
         ]
         text = self._render_status_update('slack', 'resolved', alerts)
-        assert text.endswith('  |  it was firing for 30m')
+        assert text == 'update: *resolved* [30m]'
 
     def test_status_update_firing_duration_hidden(self):
         alerts = [{'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T11:00:00Z'}]
         for messenger in ('slack', 'mattermost', 'telegram'):
             for status in ('firing', 'unknown'):
-                assert 'firing for' not in self._render_status_update(messenger, status, alerts)
+                assert not re.search(r' \[\d', self._render_status_update(messenger, status, alerts))
             for broken in ([], [{'endsAt': '2026-12-01T11:00:00Z'}], [{'startsAt': '2026-12-01T10:00:00Z'}]):
-                assert 'firing for' not in self._render_status_update(messenger, 'resolved', broken)
+                assert not re.search(r' \[\d', self._render_status_update(messenger, 'resolved', broken))
 
     def test_status_update_context_includes_users(self):
         class Incident:
