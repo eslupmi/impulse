@@ -41,14 +41,10 @@ The footer can be divided into 3 parts:
 
 ### Columns
 
-Each incident is represented as a row of selected fields. On the left there is an indicator of the current [status](incident.md#statuses-and-their-colors), on the right:
-
-  - standard IMPulse buttons:
-    - task management
-    - freeze
-    - user assignment selector
-  - a button to expand the incident
-  - an indicator of the number of alerts in it.
+Each incident is represented as a row of selected fields. On the left there is an indicator of the current [status](incident.md#statuses-and-their-colors) split into one segment per alert (up to five); the exact count is shown in the expanded incident. On the right there are standard IMPulse buttons:
+  - task management
+  - freeze
+  - user assignment selector
 
 Columns are selected through [ui.columns](../config_file.md#uicolumns)
 
@@ -61,6 +57,8 @@ To change the sort order, click the corresponding key in the column header. If y
 ### Filters
 
 Alert labels and [ui.&lt;column&gt;.name](../config_file.md#columnname) can be used as filters. If a column name matches a label, the column name takes priority.
+
+Two built-in hidden columns are always available for filtering: `_uniq_id` for the unique incident ID and `_status` for its underlying status. A frozen incident still matches its underlying status, such as `firing`. Both names are reserved for the built-in columns.
 
 Default filters are set in the [ui.filters](../config_file.md#uifilters).
 
@@ -75,4 +73,6 @@ Examples:
 - `job = "node"`
 - `severity != "critical"`
 - `severity =~ "warning|critical"`
-- `host !~ "elastic.*"`.
+- `host !~ "elastic.*"`
+- `_uniq_id = "0a2a79ee-f3ba-51db-a603-063dd16294d0"`
+- `_status = "firing"`

@@ -519,31 +519,19 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in match.groups())
 
 
-def _parse_downgrade_release(version: str) -> tuple[int, ...]:
+def resolve_downgrade_targets(version: str) -> tuple[str, str]:
+    """Return the incident and maintenance schemas for a downgrade."""
     release = _version_key(version)
     floor = _version_key(DOWNGRADE_FLOOR)
     if release < floor:
         raise ValueError(f'Downgrade target {version} is below supported floor {DOWNGRADE_FLOOR}')
     if release[0] != floor[0]:
         raise ValueError(f'No schema version for release {version}')
-    return release
 
-
-def resolve_downgrade_targets(version_arg: str | None) -> tuple[str, str]:
-    """Return the incident and maintenance schemas for a downgrade."""
-    maintenance = MaintenanceMigrator.LEGACY_VERSION
-    if not version_arg:
-        actual = get_config().INCIDENT_ACTUAL_VERSION
-        previous = IncidentMigrator.REVERSE_MIGRATION_CHAIN.get(actual)
-        if previous is None:
-            raise ValueError(f'No previous schema version to downgrade from {actual}')
-        _parse_downgrade_release(previous)
-        return previous, maintenance
-
-    release = _parse_downgrade_release(version_arg)
     incident_schemas = ((_version_key(schema), schema) for schema in IncidentMigrator.MIGRATION_CHAIN.values())
     _, incident = max((key, schema) for key, schema in incident_schemas if key <= release)
     # shortcut: one maintenance transition. Add ordered schema selection when another is introduced.
+    maintenance = MaintenanceMigrator.LEGACY_VERSION
     if release >= _version_key(MaintenanceMigrator.ACTUAL_VERSION):
         maintenance = MaintenanceMigrator.ACTUAL_VERSION
     return incident, maintenance

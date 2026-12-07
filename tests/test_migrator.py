@@ -8,7 +8,7 @@ import pytest
 import yaml
 from icalendar import Calendar
 
-from app.cli import downgrade
+from app.cli import downgrade, parse_arguments
 from app.config.config import UnifiedConfig
 from app.incident.incident import Incident
 from app.migrator import MaintenanceMigrator, resolve_downgrade_targets
@@ -22,8 +22,6 @@ def test_incident_and_maintenance_keep_independent_schema_versions():
 @pytest.mark.parametrize(
     'release, expected',
     [
-        (None, ('v3.6.0', 'v3.7.0')),
-        ('', ('v3.6.0', 'v3.7.0')),
         ('v3.6.0', ('v3.6.0', 'v3.7.0')),
         ('v3.6.3', ('v3.6.0', 'v3.7.0')),
         ('v3.7.0', ('v3.7.0', 'v3.7.0')),
@@ -42,14 +40,23 @@ def test_downgrade_targets(release, expected):
     'release, message',
     [
         ('v3.5.1', 'below supported floor'),
+        ('v3.5.2', 'below supported floor'),
         ('v4.0.0', 'No schema version for release'),
         ('v03.7.0', 'Unknown version'),
         ('not-a-version', 'Unknown version'),
+        ('', 'Unknown version'),
     ],
 )
 def test_rejects_unsupported_downgrade_release(release, message):
     with pytest.raises(ValueError, match=message):
         resolve_downgrade_targets(release)
+
+
+def test_downgrade_requires_version(monkeypatch):
+    monkeypatch.setattr(sys, 'argv', ['main', '--downgrade'])
+    with pytest.raises(SystemExit) as exc_info:
+        parse_arguments()
+    assert exc_info.value.code == 2
 
 
 def test_downgrade_preflights_before_accessing_either_store(monkeypatch):
