@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from app.maintenance.store import MaintenanceStore
 
 DOWNGRADE_FLOOR = 'v3.6.0'
-_VERSION_RE = re.compile(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
+_VERSION_RE = re.compile(r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', re.ASCII)
 
 
 class IncidentMigrator:
