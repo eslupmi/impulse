@@ -884,7 +884,7 @@ Below are all the configuration options supported by IMPulse.
 
 ### ui.colors
 
-- **description:** allows you to color the border of a specific cell in a column based on its value.
+- **description:** allows you to color the border of a specific cell in a column based on its value. Any CSS color works, including `#RRGGBBAA` for a semi-transparent border.
 - **type:** dict
 - **examples:**
 
@@ -895,6 +895,7 @@ Below are all the configuration options supported by IMPulse.
           critical: "#FF0000" # set red border for column severity="critical"
           warning: "#FFA500" # set orange border for column severity="warning"
           info: "#00FFFF" # set cyan border for column severity="info"
+          low: "#FF000066" # set semi-transparent red border for column severity="low"
         team: # column name
           devops: "#00FFFF" # set cyan border for column team="info"
     ```
