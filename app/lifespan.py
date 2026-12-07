@@ -21,25 +21,36 @@ from app.queue.queue import AsyncQueue
 from app.route import generate_route
 from app.s3_lock import S3Lock
 from app.signals import setup_sighup_handler
-from app.storage import S3Storage, get_storage
+from app.storage import S3Storage, S3StorageError, get_storage
 from app.ui.authentication.cleanup_sessions import run_session_cleanup
 from app.ui.websocket import incident_ws
 from app.webhook import generate_webhooks
 
 
-async def _initialize_primary_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock) -> bool:
-    if isinstance(file_lock, S3Lock):
-        acquisition = asyncio.create_task(asyncio.to_thread(file_lock.acquire_lock))
+async def _acquire_primary_lock(file_lock: FileLock | S3Lock, *, startup: bool) -> bool:
+    if not isinstance(file_lock, S3Lock):
+        return file_lock.acquire_lock()
+
+    acquisition = asyncio.create_task(asyncio.to_thread(file_lock.acquire_lock, startup=startup))
+    try:
+        return await asyncio.shield(acquisition)
+    except (Exception, asyncio.CancelledError) as error:
         try:
-            acquired = await asyncio.shield(acquisition)
-        except asyncio.CancelledError:
-            await acquisition
+            if isinstance(error, asyncio.CancelledError):
+                await acquisition
+        finally:
             await file_lock.release_lock()
-            raise
-    else:
-        acquired = file_lock.acquire_lock()
-    if not acquired:
-        logger.error("Failed to acquire lock")
+        raise
+
+
+async def _initialize_primary_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock,
+                                     *, startup: bool = False) -> bool:
+    if not await _acquire_primary_lock(file_lock, startup=startup):
+        if startup and isinstance(file_lock, S3Lock):
+            STATUS.set(0)
+            logger.info('IMPulse started in standby mode')
+        else:
+            logger.error("Failed to acquire lock")
         return False
 
     logger.info("Starting as primary server")
@@ -64,11 +75,11 @@ async def _initialize_primary_server(fastapi_app: FastAPI, file_lock: FileLock |
         return True
     except (Exception, asyncio.CancelledError) as error:
         if not isinstance(error, asyncio.CancelledError):
-            logger.error("Primary server initialization failed")
+            logger.error("Primary server initialization failed", extra={'error': str(error)})
         fastapi_app.state.is_standby = True
         STATUS.set(0)
         await _stop_primary(fastapi_app, file_lock, cancel=True)
-        if isinstance(error, asyncio.CancelledError):
+        if isinstance(error, asyncio.CancelledError) or (startup and isinstance(error, S3StorageError)):
             raise
         return False
 
@@ -82,6 +93,7 @@ async def create_main_objects(fastapi_app: FastAPI, reload=False):
     file_lock = getattr(fastapi_app.state, 'file_lock', None)
     _require_ownership(file_lock)
     config_data = get_config()
+    ui_chains_store.validate_persisted_steps()
     route_config = config_data.app.route
     webhooks_config = config_data.app.webhooks
 
@@ -236,6 +248,27 @@ async def _stop_primary(fastapi_app: FastAPI, file_lock: FileLock | S3Lock, *, c
         raise
 
 
+async def _start_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock):
+    if isinstance(file_lock, S3Lock):
+        await _initialize_primary_server(fastapi_app, file_lock, startup=True)
+        return
+
+    can_take_over = file_lock.can_take_over_lock()
+    if file_lock.is_locked() and not can_take_over:
+        logger.info("Another IMPulse instance is running, working as standby server")
+        hostname, pid = file_lock.get_lock_info()
+        STATUS.set(0)
+        logger.debug("Lock held by another instance", extra={'hostname': hostname, 'pid': pid})
+        logger.info('IMPulse started in standby mode')
+        return
+
+    if can_take_over:
+        hostname, pid = file_lock.get_lock_info()
+        logger.debug("Taking over from dead process", extra={'hostname': hostname, 'pid': pid})
+    if not await _initialize_primary_server(fastapi_app, file_lock, startup=True):
+        logger.error('Primary server start failed, entering standby mode')
+
+
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
     setup_sighup_handler(fastapi_app, create_main_objects, _cleanup_application_objects)
@@ -249,9 +282,6 @@ async def lifespan(fastapi_app: FastAPI):
         file_lock = FileLock()
     shutdown_event = asyncio.Event()
 
-    can_take_over = file_lock.can_take_over_lock()
-    is_standby = file_lock.is_locked() and not can_take_over
-
     fastapi_app.state.file_lock = file_lock
     fastapi_app.state.is_standby = True
     fastapi_app.state.runtime_tasks = set()
@@ -262,19 +292,7 @@ async def lifespan(fastapi_app: FastAPI):
     fastapi_app.state.inhibition_manager = None
     fastapi_app.state.maintenance_manager = None
 
-    if is_standby:
-        logger.info("Another IMPulse instance is running, working as standby server")
-        hostname, pid = file_lock.get_lock_info()
-        STATUS.set(0)
-        logger.debug("Lock held by another instance", extra={'hostname': hostname, 'pid': pid})
-        logger.info('IMPulse started in standby mode')
-    else:
-        if can_take_over:
-            hostname, pid = file_lock.get_lock_info()
-            logger.debug("Taking over from dead process", extra={'hostname': hostname, 'pid': pid})
-        success = await _initialize_primary_server(fastapi_app, file_lock)
-        if not success:
-            logger.error('Primary server start failed, entering standby mode')
+    await _start_server(fastapi_app, file_lock)
     ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
 
     try:
