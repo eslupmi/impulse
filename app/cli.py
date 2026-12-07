@@ -1,5 +1,13 @@
 import argparse
 
+from app.logging import logger
+from app.maintenance.store import get_maintenance_store
+from app.migrator import (
+    MaintenanceMigrator,
+    downgrade_incidents,
+    resolve_downgrade_targets,
+)
+
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="IMPulse - Incident Management Platform")
@@ -15,3 +23,18 @@ def parse_arguments():
         help='Downgrade incident and maintenance files to the schema used by release VERSION and exit',
     )
     return parser.parse_args()
+
+
+def downgrade(version_arg: str) -> None:
+    try:
+        incident_target, maintenance_target = resolve_downgrade_targets(version_arg)
+    except ValueError as e:
+        logger.error(str(e))
+        raise SystemExit(1) from e
+
+    downgrade_incidents(incident_target)
+
+    store = get_maintenance_store()
+    logger.info(f"Downgrading maintenance windows to {maintenance_target}")
+    MaintenanceMigrator().downgrade(store, maintenance_target)
+    logger.info(f"Downgrade to {maintenance_target} complete")

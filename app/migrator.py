@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from app.maintenance.store import MaintenanceStore
 
 DOWNGRADE_FLOOR = 'v3.6.0'
-_VERSION_RE = re.compile(r'^v(\d+)\.(\d+)\.(\d+)$')
+_VERSION_RE = re.compile(r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', re.ASCII)
 
 
 class IncidentMigrator:
@@ -352,52 +352,6 @@ class IncidentMigrator:
         get_storage().rename(old_path, new_path)
         return new_path
 
-    @classmethod
-    def schema_versions(cls) -> set:
-        return set(cls.MIGRATION_CHAIN.keys()) | set(cls.MIGRATION_CHAIN.values())
-
-    @classmethod
-    def resolve_downgrade_target(cls, version_arg: str) -> str:
-        """Resolve CLI --downgrade argument to a schema version."""
-        target = cls._map_release_to_schema(version_arg)
-
-        if not cls._version_at_or_above_floor(target):
-            raise ValueError(
-                f'Downgrade target {target} is below supported floor {DOWNGRADE_FLOOR}'
-            )
-        return target
-
-    @classmethod
-    def _map_release_to_schema(cls, version: str) -> str:
-        schemas = cls.schema_versions()
-        if version in schemas:
-            return version
-
-        match = _VERSION_RE.match(version)
-        if not match:
-            raise ValueError(f'Unknown version: {version}')
-
-        release = tuple(int(x) for x in match.groups())
-        candidates = [
-            (tuple(int(x) for x in schema_match.groups()), schema)
-            for schema in schemas
-            if (schema_match := _VERSION_RE.match(schema))
-        ]
-        candidates = [candidate for candidate in candidates if candidate[0] <= release]
-        if not candidates:
-            raise ValueError(f'No schema version for release {version}')
-        return max(candidates)[1]
-
-    @staticmethod
-    def _version_at_or_above_floor(version: str) -> bool:
-        match = _VERSION_RE.match(version)
-        if not match:
-            return False
-        floor = _VERSION_RE.match(DOWNGRADE_FLOOR)
-        if floor is None:
-            return False
-        return tuple(int(x) for x in match.groups()) >= tuple(int(x) for x in floor.groups())
-
     @staticmethod
     def _version_newer_than(current: str, target: str) -> bool:
         """Return True if current is strictly newer than target along the migration chain."""
@@ -408,14 +362,7 @@ class IncidentMigrator:
         ) is not None
 
 
-def downgrade_incidents_only(version_arg: str) -> None:
-    """Downgrade all incident files to the resolved target schema and exit."""
-    try:
-        target_version = IncidentMigrator.resolve_downgrade_target(version_arg)
-    except ValueError as e:
-        logger.error(str(e))
-        raise SystemExit(1)
-
+def downgrade_incidents(target_version: str) -> None:
     env_config = get_environment_config()
     incidents_path = env_config.incidents_path
     storage = get_storage(env_config)
@@ -447,20 +394,6 @@ LEGACY_FILENAME = "windows.ics"
 class MaintenanceMigrator:
     ACTUAL_VERSION = MAINTENANCE_SCHEMA_VERSION
     LEGACY_VERSION = "v3.7.0"
-
-    # shortcut: one maintenance schema transition; add a chain when another transition is introduced.
-    @classmethod
-    def resolve_downgrade_target(cls, version_arg: str) -> str:
-        versions = (cls.LEGACY_VERSION, cls.ACTUAL_VERSION)
-        if version_arg in versions:
-            return version_arg
-        match = _VERSION_RE.match(version_arg)
-        if not match:
-            raise ValueError(f'Unknown version: {version_arg}')
-        for version in versions:
-            if version.startswith(f'v{match[1]}.{match[2]}.'):
-                return version
-        raise ValueError(f'No schema version for release {version_arg}')
 
     def upgrade(self, store: "MaintenanceStore") -> None:
         legacy_path = os.path.join(store._dir, LEGACY_FILENAME)
@@ -579,19 +512,29 @@ class MaintenanceMigrator:
                 f.write(calendar.to_ical())
 
 
-def downgrade_maintenance(version_arg: str) -> None:
-    try:
-        target_version = MaintenanceMigrator.resolve_downgrade_target(version_arg)
-    except ValueError as e:
-        logger.error(str(e))
-        raise SystemExit(1)
+def _version_key(version: str) -> tuple[int, ...]:
+    match = _VERSION_RE.fullmatch(version)
+    if not match:
+        raise ValueError(f'Unknown version: {version}')
+    return tuple(int(part) for part in match.groups())
 
-    from app.maintenance.store import get_maintenance_store
 
-    store = get_maintenance_store()
-    logger.info(f"Downgrading maintenance windows to {target_version}")
-    MaintenanceMigrator().downgrade(store, target_version)
-    logger.info(f"Downgrade to {target_version} complete")
+def resolve_downgrade_targets(version: str) -> tuple[str, str]:
+    """Return the incident and maintenance schemas for a downgrade."""
+    release = _version_key(version)
+    floor = _version_key(DOWNGRADE_FLOOR)
+    if release < floor:
+        raise ValueError(f'Downgrade target {version} is below supported floor {DOWNGRADE_FLOOR}')
+    if release[0] != floor[0]:
+        raise ValueError(f'No schema version for release {version}')
+
+    incident_schemas = ((_version_key(schema), schema) for schema in IncidentMigrator.MIGRATION_CHAIN.values())
+    _, incident = max((key, schema) for key, schema in incident_schemas if key <= release)
+    # shortcut: one maintenance transition. Add ordered schema selection when another is introduced.
+    maintenance = MaintenanceMigrator.LEGACY_VERSION
+    if release >= _version_key(MaintenanceMigrator.ACTUAL_VERSION):
+        maintenance = MaintenanceMigrator.ACTUAL_VERSION
+    return incident, maintenance
 
 
 def _read_calendar(path: str, storage: FileStorage | S3Storage) -> Calendar | None:
