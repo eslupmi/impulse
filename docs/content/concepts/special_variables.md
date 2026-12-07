@@ -7,6 +7,7 @@ IMPulse supports special variables you can use in some [impulse.yml](../config_f
 
 - `childs` - map of `uniq_id`s to `incident` objects this incident inhibits (see [inhibition](inhibition.md))
 - `env` - to access environment variables (see [example](../integrations/external/telegram.md))
+- `firing_duration` - how long the alerts were firing (`45s`, `12m`, `1h 23m`, `2d 3h`): from the earliest `startsAt` to the latest `endsAt` of the alerts in `payload`. Set only for the **resolved** status in `incident_notifications_status_update`, otherwise empty
 - `groups` - map of [messenger.groups](../config_file.md#messengergroups) (see [API](api.md) `/api/groups`)
 - `incident` - to access current incident fields (see [API](api.md) `/api/incidents`)
 - `incidents` - incidents store (`incidents.uniq_ids` is the `uniq_id` → incident map). Deprecated, use `parents` / `childs` instead
