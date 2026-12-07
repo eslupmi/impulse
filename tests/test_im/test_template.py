@@ -152,6 +152,47 @@ class TestThreadTemplates:
         assert 'unknown' in text
         assert '<@A1>' in text
 
+    @staticmethod
+    def _render_status_update(messenger, status, alerts):
+        from datetime import UTC, datetime
+        return JinjaTemplate(template.incident_notifications_status_update[messenger]).form_notification(
+            payload={'alerts': alerts},
+            previous_payload={},
+            incident={'status': status, 'updated': datetime.now(UTC)},
+            users={},
+        )
+
+    def test_status_update_resolved_shows_firing_duration(self):
+        cases = [
+            ('2026-12-01T10:00:00Z', '2026-12-01T10:00:45Z', '45s'),
+            ('2026-12-01T10:00:00Z', '2026-12-01T10:12:30Z', '12m'),
+            ('2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', '1h'),
+            ('2026-12-01T10:00:00.123456789Z', '2026-12-01T11:23:59.987654321Z', '1h 23m'),
+            ('2026-12-01T10:00:00Z', '2026-12-03T13:59:00Z', '2d 3h'),
+            ('2026-12-01T10:00:00Z', '2026-12-02T10:59:00Z', '1d'),
+        ]
+        for messenger in ('slack', 'mattermost', 'telegram'):
+            for starts_at, ends_at, expected in cases:
+                text = self._render_status_update(
+                    messenger, 'resolved', [{'startsAt': starts_at, 'endsAt': ends_at}])
+                assert text.endswith(f'  |  it was firing for {expected}'), (messenger, expected, text)
+
+    def test_status_update_firing_duration_spans_all_alerts(self):
+        alerts = [
+            {'startsAt': '2026-12-01T10:05:00Z', 'endsAt': '2026-12-01T10:30:00Z'},
+            {'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T10:12:00Z'},
+        ]
+        text = self._render_status_update('slack', 'resolved', alerts)
+        assert text.endswith('  |  it was firing for 30m')
+
+    def test_status_update_firing_duration_hidden(self):
+        alerts = [{'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T11:00:00Z'}]
+        for messenger in ('slack', 'mattermost', 'telegram'):
+            for status in ('firing', 'unknown'):
+                assert 'firing for' not in self._render_status_update(messenger, status, alerts)
+            for broken in ([], [{'endsAt': '2026-12-01T11:00:00Z'}], [{'startsAt': '2026-12-01T10:00:00Z'}]):
+                assert 'firing for' not in self._render_status_update(messenger, 'resolved', broken)
+
     def test_status_update_context_includes_users(self):
         class Incident:
             def serialize(self):
@@ -166,78 +207,8 @@ class TestThreadTemplates:
             users = Users()
 
         ctx = template.status_update_template_context(Messenger(), Incident(), {}, {})
-        assert set(ctx) == {'payload', 'previous_payload', 'incident', 'users', 'firing_duration'}
-        assert ctx['firing_duration'] is None
+        assert set(ctx) == {'payload', 'previous_payload', 'incident', 'users'}
         assert 'admins' not in ctx
-
-    def test_status_update_context_firing_duration_only_for_resolved(self):
-        payload = {'alerts': [{'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T11:23:00Z'}]}
-
-        class Users:
-            def get(self, name):
-                return None
-
-        class Messenger:
-            _users_config = {}
-            users = Users()
-
-        def incident(status):
-            class Incident:
-                def serialize(self):
-                    return {'status': status}
-            return Incident()
-
-        assert template.status_update_template_context(
-            Messenger(), incident('resolved'), payload, {})['firing_duration'] == '1h 23m'
-        for status in ('firing', 'unknown', 'closed'):
-            assert template.status_update_template_context(
-                Messenger(), incident(status), payload, {})['firing_duration'] is None
-
-    def test_status_update_template_shows_firing_duration(self):
-        for messenger in ('slack', 'mattermost', 'telegram'):
-            text = JinjaTemplate(template.incident_notifications_status_update[messenger]).form_notification(
-                payload={}, previous_payload={}, incident={'status': 'resolved'}, users={},
-                firing_duration='1h 23m',
-            )
-            assert 'resolved' in text
-            assert text.endswith('  |  it was firing for 1h 23m')
-
-            text = JinjaTemplate(template.incident_notifications_status_update[messenger]).form_notification(
-                payload={}, previous_payload={}, incident={'status': 'resolved'}, users={},
-                firing_duration=None,
-            )
-            assert 'firing for' not in text
-
-    def test_format_duration(self):
-        assert template.format_duration(0) == '0s'
-        assert template.format_duration(45) == '45s'
-        assert template.format_duration(60) == '1m'
-        assert template.format_duration(12 * 60 + 30) == '12m'
-        assert template.format_duration(3600) == '1h'
-        assert template.format_duration(3600 + 23 * 60 + 59) == '1h 23m'
-        assert template.format_duration(2 * 86400 + 3 * 3600 + 59) == '2d 3h'
-        assert template.format_duration(86400 + 59 * 60) == '1d'
-        assert template.format_duration(-5) == '0s'
-
-    def test_firing_duration_from_alerts(self):
-        payload = {'alerts': [
-            {'startsAt': '2026-12-01T10:05:00.123456789Z', 'endsAt': '2026-12-01T10:30:00Z'},
-            {'startsAt': '2026-12-01T10:00:00+00:00', 'endsAt': '2026-12-01T10:12:00.5Z'},
-        ]}
-        assert template.firing_duration(payload) == '30m'
-
-    def test_firing_duration_without_valid_end_uses_now(self):
-        from datetime import UTC, datetime, timedelta
-        start = datetime.now(UTC) - timedelta(minutes=5, seconds=10)
-        payload = {'alerts': [{'startsAt': start.isoformat(), 'endsAt': '0001-01-01T00:00:00Z'}]}
-        assert template.firing_duration(payload) == '5m'
-
-    def test_firing_duration_without_start(self):
-        assert template.firing_duration({}) is None
-        assert template.firing_duration(None) is None
-        assert template.firing_duration({'alerts': [{'endsAt': '2026-12-01T10:30:00Z'}]}) is None
-        assert template.firing_duration({'alerts': [{'startsAt': 'garbage'}]}) is None
-        assert template.firing_duration({'alerts': [{'startsAt': '0001-01-01T00:00:00Z'}]}) is None
 
     def test_related_incidents_helper(self):
         class Incidents:

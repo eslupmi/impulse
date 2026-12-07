@@ -86,9 +86,9 @@ Below is a list of available templates.
 
 ### incident_notifications_status_update
 
-- **description:** posted when an incident [status](incident.md#statuses-and-their-colors) changes. On **resolved** it also shows how long the alerts were firing, e.g. `update: status resolved  |  it was firing for 1h 23m`
+- **description:** posted when an incident [status](incident.md#statuses-and-their-colors) changes. On **resolved** it also shows how long the alerts were firing (from the earliest `startsAt` to the latest `endsAt` in `payload`), e.g. `update: status resolved  |  it was firing for 1h 23m`
 - **enabled by:** [incident.notifications.status_update](../config_file.md#incidentnotificationsstatus_update)
-- **[special variables](special_variables.md):** `payload`, `previous_payload`, `incident`, `users`, `firing_duration`
+- **[special variables](special_variables.md):** `payload`, `previous_payload`, `incident`, `users`
 
 ### incident_notifications_unfreeze
 
