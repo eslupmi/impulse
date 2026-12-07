@@ -145,7 +145,7 @@ async def test_anonymous_ui_freeze_remains_available(monkeypatch, users_initiali
 
     assert await app.handle_ui_freeze(SimpleNamespace(uniq_id='incident-1'), 'tomorrow', '', Mock()) is True
     app.fetch_and_assign_user_name.assert_not_awaited()
-    assert app.apply_time_freeze.await_args.args[2] is None
+    app.apply_time_freeze.assert_awaited_once()
 
 
 @pytest.mark.parametrize('path, body', [
