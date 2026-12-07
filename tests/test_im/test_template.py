@@ -1,5 +1,8 @@
 """Unit tests for thread template loader and Jinja context."""
 import re
+from types import SimpleNamespace
+
+import pytest
 
 from app.im import template
 from app.jinja_template import JinjaTemplate
@@ -72,8 +75,58 @@ class TestThreadTemplates:
             groups={},
             webhooks={},
         )
-        assert 'alice' in text
-        assert '<@U1>' in text
+        assert text == ':loudspeaker: user <@U1>'
+
+    def test_mattermost_chain_step_user_mentions_without_config_key(self):
+        class Unit:
+            exists = True
+            username = 'alice.smith'
+
+        text = JinjaTemplate(template.chain_step_user['mattermost']).form_notification(
+            step={'name': 'user', 'value': 'alice'},
+            incident={},
+            users={'alice': Unit()},
+            user_groups={},
+            groups={},
+            webhooks={},
+        )
+        assert text == ':bell: user @alice.smith'
+
+    @pytest.mark.parametrize('full_name,username,expected', [
+        ('Alice Smith', 'alice.smith', 'Alice Smith'),
+        (None, 'alice.smith', '@alice.smith'),
+        (None, None, 'alice'),
+    ])
+    def test_telegram_chain_step_user_shows_messenger_name(self, full_name, username, expected):
+        user = SimpleNamespace(exists=True, id=1, full_name=full_name, username=username, name='alice')
+
+        text = JinjaTemplate(template.chain_step_user['telegram'], autoescape=True).form_notification(
+            step={'name': 'user', 'value': 'alice'},
+            incident={},
+            users={'alice': user},
+            user_groups={},
+            groups={},
+            webhooks={},
+        )
+        assert text == f'🔔 user <b><a href="tg://user?id=1">{expected}</a></b>'
+
+    def test_telegram_user_group_and_admins_show_messenger_names(self):
+        member = SimpleNamespace(exists=True, id=1, full_name='Alice Smith', username='alice.smith',
+                                 name='alice', roles=[])
+        admin = SimpleNamespace(exists=True, id=2, full_name='Bob Admin', username='bob', name='bob', roles=['admin'])
+
+        text = JinjaTemplate(template.chain_step_user_group['telegram'], autoescape=True).form_notification(
+            step={'name': 'user_group', 'value': 'ops'},
+            incident={},
+            users={'alice': member, 'bob': admin},
+            user_groups={'ops': SimpleNamespace(users=['alice', 'ghost'])},
+            groups={},
+            webhooks={},
+        )
+        assert '<a href="tg://user?id=1">Alice Smith</a>' in text
+        assert '<b>ghost</b>' in text
+        assert '<a href="tg://user?id=2">Bob Admin</a>' in text
+        assert '>alice<' not in text
 
     def test_chain_step_user_not_found_when_missing(self):
         class Admin:
@@ -88,6 +141,7 @@ class TestThreadTemplates:
             groups={},
             webhooks={},
         )
+        assert '*missing*' in text
         assert 'NotFound' in text
         assert '<@A1>' in text
 
