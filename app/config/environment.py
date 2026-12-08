@@ -3,7 +3,7 @@ import re
 from typing import Literal, cast
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 load_dotenv()
 
@@ -15,18 +15,16 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _env_optional_int(name: str) -> int | None:
+def _env_number(name: str, parse: type[int] | type[float], default: int | None = None) -> int | float | None:
     value = os.getenv(name)
-    if value is None or value.strip() == "":
-        return None
-    return int(value)
-
-
-def _env_optional_float(name: str) -> float | None:
-    value = os.getenv(name)
-    if value is None or value.strip() == "":
-        return None
-    return float(value)
+    if value is None or (default is None and not value.strip()):
+        return default
+    try:
+        return parse(value)
+    except ValueError:
+        raise ValidationError.from_exception_data(
+            'EnvironmentConfig', [{'type': f'{parse.__name__}_parsing', 'loc': (name,), 'input': None}],
+        ) from None
 
 
 def _env_optional_str(name: str) -> str | None:
@@ -110,15 +108,15 @@ class EnvironmentConfig(BaseModel):
     
     # Provider settings (for Google Calendar integration)
     provider_sync_interval: int = Field(
-        default_factory=lambda: int(os.getenv('CHAIN_PROVIDER_SYNC_INTERVAL_SECONDS', '60')),
+        default_factory=lambda: _env_number('CHAIN_PROVIDER_SYNC_INTERVAL_SECONDS', int, 60),
         description="Provider sync interval in seconds"
     )
     provider_max_events: int = Field(
-        default_factory=lambda: int(os.getenv('CHAIN_PROVIDER_MAX_EVENTS', '10')),
+        default_factory=lambda: _env_number('CHAIN_PROVIDER_MAX_EVENTS', int, 10),
         description="Maximum events to sync from provider"
     )
     provider_days_to_sync: int = Field(
-        default_factory=lambda: int(os.getenv('CHAIN_PROVIDER_DAYS_TO_SYNC', '7')),
+        default_factory=lambda: _env_number('CHAIN_PROVIDER_DAYS_TO_SYNC', int, 7),
         description="Number of days to sync from provider"
     )
     provider_service_account_file: str = Field(
@@ -150,15 +148,15 @@ class EnvironmentConfig(BaseModel):
         description="Host to listen on"
     )
     listen_port: int = Field(
-        default_factory=lambda: int(os.getenv('LISTEN_PORT', '5000')),
+        default_factory=lambda: _env_number('LISTEN_PORT', int, 5000),
         description="Port to listen on"
     )
     dev_messenger_rate_limit: int | None = Field(
-        default_factory=lambda: _env_optional_int('DEV_MESSENGER_RATE_LIMIT'),
+        default_factory=lambda: _env_number('DEV_MESSENGER_RATE_LIMIT', int),
         description="Override messenger HTTP request limit (0 disables limiting)"
     )
     dev_messenger_rate_window: float | None = Field(
-        default_factory=lambda: _env_optional_float('DEV_MESSENGER_RATE_WINDOW'),
+        default_factory=lambda: _env_number('DEV_MESSENGER_RATE_WINDOW', float),
         description="Override messenger HTTP rate-limit window in seconds"
     )
     dev_messenger_custom_address: str | None = Field(
