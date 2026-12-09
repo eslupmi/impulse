@@ -107,6 +107,50 @@
     display: contents;
 }
 
+/* Logged-in users get an "End now" button as the last column of each row. */
+.maintenance-active-popup-list.can-end {
+    grid-template-columns: minmax(72px, max-content) minmax(0, 1fr) max-content max-content;
+}
+
+.maintenance-active-popup-list.can-end .maintenance-active-popup-owner {
+    padding-right: 0;
+}
+
+/* ID selector: overrides the shared `#maintenance-active-popup-list .cross` rule in style.css. */
+#maintenance-active-popup-list .maintenance-active-popup-end {
+    grid-column: 4;
+    align-self: center;
+    margin-right: 12px;
+    padding: 0;
+    border: none;
+}
+
+.maintenance-active-popup-end:disabled {
+    cursor: default;
+}
+
+/* No hover on touch devices: keep the button visible. */
+@media (hover: none) {
+    #maintenance-active-popup-list .cross {
+        opacity: 1;
+    }
+}
+
+.maintenance-end-now-tooltip {
+    position: fixed;
+    z-index: 1002;
+    transform: translate(-50%, calc(-100% - 6px));
+    padding: 4px 8px;
+    border-radius: 4px;
+    background-color: var(--tooltip-bg);
+    color: var(--fg-inverse);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
 .maintenance-active-popup-row-divider {
     grid-column: 1 / -1;
     height: 0;
