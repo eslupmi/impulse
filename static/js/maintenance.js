@@ -153,12 +153,14 @@ function createEndNowButton(windowId) {
     button.setAttribute("aria-label", "End now");
     button.addEventListener("mouseenter", () => showEndNowTooltip(button));
     button.addEventListener("mouseleave", hideEndNowTooltip);
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
         hideEndNowTooltip();
         button.disabled = true;
-        endMaintenanceWindowNow(windowId).finally(() => {
+        try {
+            await endMaintenanceWindowNow(windowId);
+        } finally {
             button.disabled = false;
-        });
+        }
     });
     return button;
 }
