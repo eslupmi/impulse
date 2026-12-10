@@ -181,6 +181,7 @@ export function initNotificationPanel() {
 
     document.getElementById("notification-counter")?.addEventListener("click", () => {
         if (panelVisible) {
+            panelClosedThisSession = true;
             hidePanel();
         } else {
             openPanelWithAll();
@@ -188,11 +189,6 @@ export function initNotificationPanel() {
     });
 
     document.getElementById("notification-panel-list")?.addEventListener("scroll", hideTooltip);
-
-    document.getElementById("notification-panel-minimize")?.addEventListener("click", () => {
-        panelClosedThisSession = true;
-        hidePanel();
-    });
 
     onAuthChange((authenticated) => {
         render();

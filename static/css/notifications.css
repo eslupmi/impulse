@@ -169,16 +169,6 @@
     cursor: default;
 }
 
-/* Panel minus: top-right corner of the panel, half outside it. */
-.notification-panel-minimize {
-    position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 1;
-    transform: translate(50%, -50%);
-}
-
-.notification-panel:hover .notification-panel-minimize,
 .notification-row:hover .notification-actions .round-btn,
 .round-btn:focus-visible {
     opacity: 1;
