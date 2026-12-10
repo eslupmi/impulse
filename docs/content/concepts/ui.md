@@ -46,6 +46,8 @@ Each incident is represented as a row of selected fields. On the left there is a
   - freeze
   - user assignment selector
 
+Each alert in the expanded incident has a freeze button (snowflake) that [freezes the alert](incident.md#frozen-alerts) with the same durations as the incident freeze. A frozen alert shows its unfreeze time on hover; click the button again to unfreeze it. Freezing alerts requires authentication.
+
 Columns are selected through [ui.columns](../config_file.md#uicolumns)
 
 ### Sorting

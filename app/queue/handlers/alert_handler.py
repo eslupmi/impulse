@@ -120,7 +120,10 @@ class AlertHandler(BaseHandler):
         prev_status = incident_.status
         previous_payload = deepcopy(incident_.payload)
         self._regenerate_chain_if_needed(incident_, alert_state, prev_status)
-        await self.queue.recreate(alert_state.get('status'), incident_.uniq_id, incident_.get_chain(), incident_.chain_active_seconds)
+        await self.queue.recreate(
+            incident_.effective_status(alert_state), incident_.uniq_id, incident_.get_chain(),
+            incident_.chain_active_seconds,
+        )
 
         is_new_firing_alerts_added, is_some_firing_alerts_removed = self._check_alert_changes(config, incident_, alert_state)
         previous_firing_start_datetime = incident_.updated
@@ -132,7 +135,7 @@ class AlertHandler(BaseHandler):
 
         if is_state_updated or is_status_updated:
             await self.app.update(
-                incident_, alert_state['status'], alert_state, is_status_updated,
+                incident_, incident_.status, alert_state, is_status_updated,
                 previous_payload=previous_payload,
             )
 
@@ -148,6 +151,46 @@ class AlertHandler(BaseHandler):
                 alert_state, previous_payload,
             )
         await self.queue.update(incident_.uniq_id, incident_.status_update_datetime, incident_.status)
+
+    async def apply_alert_freeze_change(self, incident_):
+        """Apply the status change caused by freezing or unfreezing an alert of the incident.
+
+        The status is recalculated from the stored payload, the next status change keeps its schedule."""
+        prev_status = incident_.status
+        if prev_status not in incident_.ALERT_FREEZE_STATUSES:
+            await self.app.update_incident_message(incident_)
+            return
+
+        new_status = incident_.effective_status(incident_.payload)
+        if prev_status == 'unknown' and new_status == 'firing':
+            # No fresh data from AlertManager: the incident stays unknown.
+            new_status = 'unknown'
+
+        previous_payload = deepcopy(incident_.payload)
+        previous_firing_start_datetime = incident_.updated
+        is_status_updated = incident_.set_status(new_status)
+        if is_status_updated:
+            if new_status == 'resolved':
+                incident_.accumulate_chain_time(previous_firing_start_datetime)
+                incident_.dump()
+            else:
+                self._regenerate_chain_if_needed(incident_, incident_.payload, prev_status)
+            await self._handle_inhibition_state_change(incident_, prev_status)
+            logger.info("Status updated", extra={'uniq_id': incident_.uniq_id, 'status': new_status})
+
+        if not incident_.is_frozen:
+            await self.queue.recreate(
+                incident_.status, incident_.uniq_id, incident_.get_chain(), incident_.chain_active_seconds,
+            )
+        await self.queue.update(incident_.uniq_id, incident_.status_update_datetime, incident_.status)
+
+        if is_status_updated:
+            await self.app.update(
+                incident_, incident_.status, incident_.payload, is_status_updated,
+                previous_payload=previous_payload,
+            )
+        if not is_status_updated or incident_.is_frozen:
+            await self.app.update_incident_message(incident_)
 
     ### PRIVATE METHODS ###
 

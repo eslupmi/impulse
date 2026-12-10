@@ -123,6 +123,19 @@ An incident can be **frozen** three ways:
 - by [inhibition](inhibition.md), if the incident becomes a child
 - by [maintenance](maintenance.md)
 
+### Frozen alerts
+
+A single alert of an incident can be frozen in the [UI](ui.md#columns) (snowflake button on the alert in the expanded incident) or through the [API](api.md#incident-alerts). Freezing an alert is independent from freezing the incident.
+
+- the alert is identified by its Alertmanager `fingerprint`, so the same alert firing again stays frozen
+- a frozen alert does not count towards the incident status: if no other alert is firing, the incident becomes **resolved** and the escalation chain stops. A non-frozen alert that starts firing turns the incident **firing** as usual
+- while an incident has a frozen alert, it is never **closed**, also from **unknown**, so new alerts of the group keep coming to the same incident
+- the freeze lasts until it expires or is removed manually, even if the alert resolves or is no longer sent by Alertmanager
+- on unfreeze, a firing alert turns the incident **firing** with the usual notifications and escalation chain. The [incident.timeouts.firing](../config_file.md#incidenttimeoutsfiring) timeout still counts from the last alert IMPulse received
+- alerts can be frozen in **firing**, **unknown** and **resolved** incidents, including incidents frozen by inhibition or maintenance, but not in **closed** ones
+- freezing and unfreezing an alert sends no thread notifications of its own; status update notifications are sent as usual
+- default `body` templates mark frozen alerts with ❄️ (`incident.frozen_alerts` in [templates](special_variables.md))
+
 ## Lifecycle
 
 IMPulse creates an Incident with the **firing** status and tracks it until the incident is deleted (after `incident.timeouts.closed`[↰](#closed)).

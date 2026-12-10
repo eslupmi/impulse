@@ -104,7 +104,7 @@ function configureFreezeButton(freezeBtn, {isFrozen, canManualUnfreeze, frozenUn
                 closeFreezePopup();
                 return;
             }
-            showFreezePopup(freezeBtn, uniqId);
+            showFreezePopup(freezeBtn, (option) => postAction("/freeze", {uniq_id: uniqId, freeze_option: option}), "freeze");
         });
         return;
     }
@@ -209,7 +209,7 @@ function createButton(iconHtml, className) {
     return btn;
 }
 
-function showFreezePopup(anchorBtn, uniqId) {
+function showFreezePopup(anchorBtn, freeze, actionName) {
     closeFreezePopup();
 
     const popup = document.createElement("div");
@@ -229,11 +229,11 @@ function showFreezePopup(anchorBtn, uniqId) {
             closeFreezePopup();
             anchorBtn.disabled = true;
             try {
-                const response = await postAction("/freeze", {uniq_id: uniqId, freeze_option: opt.value});
+                const response = await freeze(opt.value);
                 if (response.ok) {
                     anchorBtn.classList.add("active");
                 } else {
-                    logActionError("freeze", response.status);
+                    logActionError(actionName, response.status);
                 }
             } catch (err) {
                 console.error("Freeze request failed:", err);
@@ -250,6 +250,65 @@ function showFreezePopup(anchorBtn, uniqId) {
     popup.addEventListener("click", (e) => e.stopPropagation());
 }
 
+function alertPath(uniqId, fingerprint) {
+    return `/api/incidents/${encodeURIComponent(uniqId)}/alerts/${encodeURIComponent(fingerprint)}`;
+}
+
+function createAlertFreezeButton({uniqId, fingerprint, frozenUntil, canFreeze}) {
+    if (!fingerprint || (!frozenUntil && !canFreeze)) {
+        return null;
+    }
+
+    const btn = createButton(SNOWFLAKE_ICON, "action-btn alert-freeze-btn");
+    if (frozenUntil) {
+        btn.classList.add("active");
+        btn.title = `Alert frozen until ${formatFrozenUntil(frozenUntil)}`;
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            closeFreezePopup();
+            btn.disabled = true;
+            try {
+                const response = await postAction(`${alertPath(uniqId, fingerprint)}/unfreeze`, {});
+                if (response.ok) {
+                    btn.classList.remove("active");
+                } else {
+                    logActionError("alert unfreeze", response.status);
+                }
+            } catch (err) {
+                console.error("Alert unfreeze request failed:", err);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    } else {
+        btn.title = "Freeze alert";
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (activeFreezePopup) {
+                closeFreezePopup();
+                return;
+            }
+            showFreezePopup(
+                btn,
+                (option) => postAction(`${alertPath(uniqId, fingerprint)}/freeze`, {freeze_option: option}),
+                "alert freeze",
+            );
+        });
+    }
+
+    applyAuthStateToButtons([btn], getIsAuthenticated());
+    onAuthChange((isAuth) => {
+        if (isAuth && btn.classList.contains("auth-disabled")) {
+            btn.disabled = false;
+            btn.classList.remove("auth-disabled");
+        } else if (!isAuth && !btn.disabled) {
+            btn.disabled = true;
+            btn.classList.add("auth-disabled");
+        }
+    });
+    return btn;
+}
+
 async function postAction(endpoint, body) {
     const baseUrl = getBaseUrl();
     return fetch(`${baseUrl}${endpoint}`, {
@@ -264,4 +323,4 @@ function logActionError(action, status) {
     console.error(`${action} action failed:`, status);
 }
 
-export {initActionButtons, actionButtonsFormatter};
+export {initActionButtons, actionButtonsFormatter, createAlertFreezeButton};

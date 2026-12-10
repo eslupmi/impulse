@@ -23,6 +23,10 @@ class StatusUpdateHandler(BaseHandler):
 
         previous_payload = deepcopy(incident.payload)
         new_status = incident.next_status[incident.status]
+        if new_status == 'closed' and incident.frozen_alerts:
+            # Frozen alerts keep the incident open; their unfreeze reschedules the status change.
+            logger.debug("Incident kept open by frozen alerts", extra={'uniq_id': incident.uniq_id})
+            return
         status_updated = incident.update_status(new_status)
 
         if status_updated:

@@ -310,6 +310,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',
@@ -346,6 +347,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',
@@ -384,6 +386,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',
@@ -423,6 +426,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',

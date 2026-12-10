@@ -114,6 +114,25 @@ End the UI session.
 
 - `204 No Content` - Session ended and the session cookie cleared
 
+### Incident alerts
+
+POST `/api/incidents/{uniq_id}/alerts/{fingerprint}/freeze` - [freeze an alert](incident.md#frozen-alerts) of an incident. The body holds either an RFC3339 `until` timestamp or a `freeze_option` (`tomorrow`, `next_monday`, `month`, `6months`, calculated like the incident freeze). Authentication required when auth is enabled.
+
+**Responses:**
+
+- `200 OK` - Alert frozen
+- `404 Not Found` - No incident with this `uniq_id` or no alert with this `fingerprint` in its payload
+- `409 Conflict` - The alert is already frozen or the incident is closed
+- `422 Unprocessable Entity` - Neither or both of `until` and `freeze_option` given
+
+POST `/api/incidents/{uniq_id}/alerts/{fingerprint}/unfreeze` - unfreeze a frozen alert. Authentication required when auth is enabled.
+
+**Responses:**
+
+- `200 OK` - Alert unfrozen
+- `404 Not Found` - No incident with this `uniq_id`
+- `409 Conflict` - The alert is not frozen
+
 ### other
 
 GET `/ui_config` - UI table and display configuration.
