@@ -20,37 +20,31 @@
     display: none;
 }
 
-/* Notification panel above the footer counter. */
+/* Notification stack above the footer counter: each notification is a separate card. */
 .notification-panel {
     position: fixed;
-    bottom: 38px;
-    right: 20px;
+    /* The list padding leaves room for the corner minus and the card shadows. */
+    bottom: 30px;
+    right: 10px;
     z-index: 1001;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
 }
 
 .notification-panel.hidden {
     display: none;
 }
 
-.notification-panel-box {
-    background: var(--modal-bg, var(--bg-primary));
-    border: 1.5px solid var(--border-primary);
-    border-radius: 6px;
-    min-width: 360px;
-    max-width: 680px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-    overflow: hidden;
-}
-
-/* Columns: Type | three content columns of the notification type | actions (minus etc.). */
+/* Columns: Type | three content columns of the notification type | actions. Cards are subgrid rows,
+   so the columns stay aligned across cards. */
 .notification-panel-list {
     display: grid;
     grid-template-columns: max-content minmax(72px, max-content) minmax(0, 1fr) max-content max-content;
     column-gap: 12px;
-    max-height: 240px;
+    row-gap: 10px;
+    min-width: 360px;
+    max-width: 700px;
+    max-height: 340px;
+    padding: 10px 10px 8px 8px;
+    box-sizing: border-box;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-thumb) transparent;
@@ -75,19 +69,16 @@
     background: var(--scrollbar-thumb-hover);
 }
 
-/* A real box spanning the row (subgrid keeps the columns aligned), so hover covers the gaps too. */
 .notification-row {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: subgrid;
     align-items: start;
-}
-
-.notification-row-divider {
-    grid-column: 1 / -1;
-    height: 0;
-    margin: 0 12px;
-    border-bottom: 1px solid var(--border-primary);
+    position: relative;
+    background: var(--modal-bg, var(--bg-primary));
+    border: 1.5px solid var(--border-primary);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .notification-type {
@@ -109,14 +100,8 @@
     padding-right: 12px;
 }
 
-.notification-panel-pointer {
-    width: 0;
-    height: 0;
-    border-left: 6px solid transparent;
-    border-right: 6px solid transparent;
-    border-top: 8px solid var(--border-primary);
-    margin-right: 4px;
-    margin-top: -1px;
+.notification-actions:empty {
+    display: none;
 }
 
 /* Round 20px button with the look of the filter remove button (#filter-list .cross in style.css). */
@@ -153,7 +138,16 @@
     transform: translate(-50%, -50%);
 }
 
-.notification-row:hover .notification-actions .round-btn,
+/* Notification minus: top-right corner of its card, half outside it (like the filter remove button). */
+.notification-row-minimize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    transform: translate(50%, -50%);
+}
+
+.notification-row:hover .round-btn,
 .round-btn:focus-visible {
     opacity: 1;
     transition-delay: 0s;
