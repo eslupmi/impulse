@@ -77,7 +77,8 @@
     grid-template-columns: subgrid;
     align-items: start;
     position: relative;
-    background: var(--modal-bg, var(--bg-primary));
+    /* A little text color in the page background: slightly darker in the light theme, lighter in the dark one. */
+    background: color-mix(in srgb, var(--bg-primary) 95%, var(--fg-primary));
     border: 1.5px solid var(--border-primary);
     border-radius: 6px;
 }
