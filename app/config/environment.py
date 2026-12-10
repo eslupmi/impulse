@@ -1,6 +1,6 @@
 import os
 import re
-from typing import Literal, cast
+from typing import Literal, cast, overload
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -15,7 +15,17 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _env_number(name: str, parse: type[int] | type[float], default: int | None = None) -> int | float | None:
+@overload
+def _env_number[Number: (int, float)](name: str, parse: type[Number], default: Number) -> Number: ...
+
+
+@overload
+def _env_number[Number: (int, float)](name: str, parse: type[Number], default: None = None) -> Number | None: ...
+
+
+def _env_number[Number: (int, float)](
+    name: str, parse: type[Number], default: Number | None = None,
+) -> Number | None:
     value = os.getenv(name)
     if value is None or (default is None and not value.strip()):
         return default
