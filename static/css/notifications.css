@@ -204,7 +204,6 @@
     border-radius: 4px;
     background-color: var(--tooltip-bg);
     color: var(--fg-inverse);
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
     font-size: 12px;
     line-height: 1.4;
     white-space: nowrap;
