@@ -58,10 +58,15 @@ function showTooltip(target, text) {
     tooltip = document.createElement("div");
     tooltip.className = "notification-tooltip";
     tooltip.textContent = text;
-    const rect = target.getBoundingClientRect();
-    tooltip.style.left = `${rect.left + rect.width / 2}px`;
-    tooltip.style.top = `${rect.top}px`;
     document.body.appendChild(tooltip);
+    // Centered above the target, shifted to stay inside the window (buttons sit at the right edge).
+    const rect = target.getBoundingClientRect();
+    const margin = 4;
+    const width = tooltip.offsetWidth;
+    const centered = rect.left + rect.width / 2 - width / 2;
+    const left = Math.max(margin, Math.min(centered, document.documentElement.clientWidth - width - margin));
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${rect.top}px`;
 }
 
 /** Show a tooltip above the element while it is hovered. */
