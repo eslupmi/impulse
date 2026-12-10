@@ -116,6 +116,10 @@ function maintenanceNotificationCells(window, now) {
     comment.className = "maintenance-notification-comment";
     comment.textContent = window.comment || "";
 
+    return [times, comment];
+}
+
+function maintenanceNotificationOwner(window) {
     const owner = document.createElement(window.owner_url ? "a" : "span");
     owner.className = "maintenance-notification-owner";
     owner.textContent = window.owner_full_name || "";
@@ -125,8 +129,7 @@ function maintenanceNotificationCells(window, now) {
         owner.target = "_blank";
         owner.rel = "noopener noreferrer";
     }
-
-    return [times, comment, owner];
+    return owner;
 }
 
 function publishMaintenanceNotifications(now = new Date()) {
@@ -134,6 +137,7 @@ function publishMaintenanceNotifications(now = new Date()) {
     setNotifications("maintenance", cachedActiveWindows.map((window) => ({
         id: activeWindowKey(window),
         cells: () => maintenanceNotificationCells(window, new Date()),
+        creator: () => maintenanceNotificationOwner(window),
     })));
 }
 
