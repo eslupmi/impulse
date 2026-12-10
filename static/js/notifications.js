@@ -153,15 +153,11 @@ export function initNotificationPanel() {
 
     document.getElementById("notification-counter")?.addEventListener("click", () => {
         if (panelVisible) {
+            panelClosedThisSession = true;
             hidePanel();
         } else {
             openPanelWithAll();
         }
-    });
-
-    document.getElementById("notification-panel-minimize")?.addEventListener("click", () => {
-        panelClosedThisSession = true;
-        hidePanel();
     });
 
     onAuthChange((authenticated) => {
