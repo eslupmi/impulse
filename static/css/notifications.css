@@ -23,8 +23,8 @@
 /* Notification stack above the footer counter: each notification is a separate card. */
 .notification-panel {
     position: fixed;
-    /* The list padding leaves room for the corner minus and the card shadows. */
-    bottom: 30px;
+    /* The list padding leaves room for the corner minus. */
+    bottom: 38px;
     right: 10px;
     z-index: 1001;
 }
@@ -43,7 +43,7 @@
     min-width: 360px;
     max-width: 700px;
     max-height: 340px;
-    padding: 10px 10px 8px 8px;
+    padding: 10px 10px 0 0;
     box-sizing: border-box;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -78,7 +78,6 @@
     background: var(--modal-bg, var(--bg-primary));
     border: 1.5px solid var(--border-primary);
     border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .notification-header {
