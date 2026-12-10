@@ -1,6 +1,6 @@
 import {getIsAuthenticated, onAuthChange} from "./auth.js";
 
-// Notification panel above the footer. Sources (e.g. maintenance) publish their
+// Notification stack above the footer, one card per notification. Sources (e.g. maintenance) publish their
 // notifications per type; the panel lists them, the footer counter counts them.
 
 const TYPE_LABELS = {
@@ -92,18 +92,18 @@ function renderRow({type, key, item}) {
 
     const actions = document.createElement("div");
     actions.className = "notification-actions";
-    actions.append(
-        ...(item.actions ? item.actions() : []),
-        createMinimizeButton("notification-row-minimize", "Hide notification", () => {
-            hiddenKeys.add(key);
-            render();
-            if (visibleNotifications().length === 0) {
-                panelClosedThisSession = true;
-                hidePanel();
-            }
-        }),
-    );
-    row.append(actions);
+    actions.append(...(item.actions ? item.actions() : []));
+
+    // Corner minus, like the remove button of filter badges.
+    const minimize = createMinimizeButton("notification-row-minimize", "Hide notification", () => {
+        hiddenKeys.add(key);
+        render();
+        if (visibleNotifications().length === 0) {
+            panelClosedThisSession = true;
+            hidePanel();
+        }
+    });
+    row.append(actions, minimize);
     return row;
 }
 
@@ -118,17 +118,7 @@ function render() {
 
     const list = document.getElementById("notification-panel-list");
     if (list) {
-        const rows = [];
-        visibleNotifications().forEach((notification, index) => {
-            if (index > 0) {
-                const divider = document.createElement("div");
-                divider.className = "notification-row-divider";
-                divider.setAttribute("aria-hidden", "true");
-                rows.push(divider);
-            }
-            rows.push(renderRow(notification));
-        });
-        list.replaceChildren(...rows);
+        list.replaceChildren(...visibleNotifications().map(renderRow));
     }
 
     if (all.length === 0 || (panelVisible && visibleNotifications().length === 0)) {
