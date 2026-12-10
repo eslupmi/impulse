@@ -23,8 +23,9 @@
 /* Notification stack above the footer counter: each notification is a separate card. */
 .notification-panel {
     position: fixed;
-    /* The list padding leaves room for the corner buttons. */
-    bottom: 28px;
+    /* Footer (29px) + 20px, the gap between cards, minus the list's 10px bottom padding that leaves room
+       for the corner buttons: the first card sits as far from the footer as the cards from each other. */
+    bottom: 39px;
     right: 10px;
     z-index: 1001;
 }
