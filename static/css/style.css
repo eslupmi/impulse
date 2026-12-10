@@ -863,6 +863,10 @@ strong {
     align-items: center;
 }
 
+#data-table.single-page .tabulator-paginator {
+    visibility: hidden;
+}
+
 /* Navigation buttons with arrows */
 .tabulator-footer button {
     color: var(--footer-fg) !important;

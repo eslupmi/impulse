@@ -66,6 +66,11 @@ const tableOptions = {
 
 const table = new Tabulator("#data-table", tableOptions);
 table.initialDataLoaded = false;
+// Hide the page selector while there is only one page; the footer keeps its
+// height so the table does not jump when a second page appears.
+table.on("renderComplete", () => {
+    table.element.classList.toggle("single-page", table.getPageMax() <= 1);
+});
 table.on("rowClick", (event, row) => {
     if (!event.target.closest(rowClickExclusions) && window.getSelection()?.isCollapsed) {
         toggleIncidentDetails(row);
