@@ -1,4 +1,9 @@
 """Unit tests for thread template loader and Jinja context."""
+import re
+from types import SimpleNamespace
+
+import pytest
+
 from app.im import template
 from app.jinja_template import JinjaTemplate
 
@@ -70,8 +75,58 @@ class TestThreadTemplates:
             groups={},
             webhooks={},
         )
-        assert 'alice' in text
-        assert '<@U1>' in text
+        assert text == ':loudspeaker: user <@U1>'
+
+    def test_mattermost_chain_step_user_mentions_without_config_key(self):
+        class Unit:
+            exists = True
+            username = 'alice.smith'
+
+        text = JinjaTemplate(template.chain_step_user['mattermost']).form_notification(
+            step={'name': 'user', 'value': 'alice'},
+            incident={},
+            users={'alice': Unit()},
+            user_groups={},
+            groups={},
+            webhooks={},
+        )
+        assert text == ':bell: user @alice.smith'
+
+    @pytest.mark.parametrize('full_name,username,expected', [
+        ('Alice Smith', 'alice.smith', 'Alice Smith'),
+        (None, 'alice.smith', '@alice.smith'),
+        (None, None, 'alice'),
+    ])
+    def test_telegram_chain_step_user_shows_messenger_name(self, full_name, username, expected):
+        user = SimpleNamespace(exists=True, id=1, full_name=full_name, username=username, name='alice')
+
+        text = JinjaTemplate(template.chain_step_user['telegram'], autoescape=True).form_notification(
+            step={'name': 'user', 'value': 'alice'},
+            incident={},
+            users={'alice': user},
+            user_groups={},
+            groups={},
+            webhooks={},
+        )
+        assert text == f'🔔 user <b><a href="tg://user?id=1">{expected}</a></b>'
+
+    def test_telegram_user_group_and_admins_show_messenger_names(self):
+        member = SimpleNamespace(exists=True, id=1, full_name='Alice Smith', username='alice.smith',
+                                 name='alice', roles=[])
+        admin = SimpleNamespace(exists=True, id=2, full_name='Bob Admin', username='bob', name='bob', roles=['admin'])
+
+        text = JinjaTemplate(template.chain_step_user_group['telegram'], autoescape=True).form_notification(
+            step={'name': 'user_group', 'value': 'ops'},
+            incident={},
+            users={'alice': member, 'bob': admin},
+            user_groups={'ops': SimpleNamespace(users=['alice', 'ghost'])},
+            groups={},
+            webhooks={},
+        )
+        assert '<a href="tg://user?id=1">Alice Smith</a>' in text
+        assert '<b>ghost</b>' in text
+        assert '<a href="tg://user?id=2">Bob Admin</a>' in text
+        assert '>alice<' not in text
 
     def test_chain_step_user_not_found_when_missing(self):
         class Admin:
@@ -86,6 +141,7 @@ class TestThreadTemplates:
             groups={},
             webhooks={},
         )
+        assert '*missing*' in text
         assert 'NotFound' in text
         assert '<@A1>' in text
 
@@ -151,6 +207,48 @@ class TestThreadTemplates:
         )
         assert 'unknown' in text
         assert '<@A1>' in text
+
+    @staticmethod
+    def _render_status_update(messenger, status, alerts):
+        from datetime import UTC, datetime
+        return JinjaTemplate(template.incident_notifications_status_update[messenger]).form_notification(
+            payload={'alerts': alerts},
+            previous_payload={},
+            incident={'status': status, 'updated': datetime.now(UTC)},
+            users={},
+        )
+
+    def test_status_update_resolved_shows_firing_duration(self):
+        cases = [
+            ('2026-12-01T10:00:00Z', '2026-12-01T10:00:45Z', '45s'),
+            ('2026-12-01T10:00:00Z', '2026-12-01T10:12:30Z', '12m'),
+            ('2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', '1h'),
+            ('2026-12-01T10:00:00.123456789Z', '2026-12-01T11:23:59.987654321Z', '1h 23m'),
+            ('2026-12-01T10:00:00Z', '2026-12-03T13:59:00Z', '2d 3h'),
+            ('2026-12-01T10:00:00Z', '2026-12-02T10:59:00Z', '1d'),
+        ]
+        for messenger, close in (('slack', '*'), ('mattermost', '**'), ('telegram', '</b>')):
+            for starts_at, ends_at, expected in cases:
+                text = self._render_status_update(
+                    messenger, 'resolved', [{'startsAt': starts_at, 'endsAt': ends_at}])
+                assert text.startswith('update: ') and 'status' not in text, text
+                assert text.endswith(f'resolved{close} [{expected}]'), (messenger, expected, text)
+
+    def test_status_update_firing_duration_spans_all_alerts(self):
+        alerts = [
+            {'startsAt': '2026-12-01T10:05:00Z', 'endsAt': '2026-12-01T10:30:00Z'},
+            {'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T10:12:00Z'},
+        ]
+        text = self._render_status_update('slack', 'resolved', alerts)
+        assert text == 'update: *resolved* [30m]'
+
+    def test_status_update_firing_duration_hidden(self):
+        alerts = [{'startsAt': '2026-12-01T10:00:00Z', 'endsAt': '2026-12-01T11:00:00Z'}]
+        for messenger in ('slack', 'mattermost', 'telegram'):
+            for status in ('firing', 'unknown'):
+                assert not re.search(r' \[\d', self._render_status_update(messenger, status, alerts))
+            for broken in ([], [{'endsAt': '2026-12-01T11:00:00Z'}], [{'startsAt': '2026-12-01T10:00:00Z'}]):
+                assert not re.search(r' \[\d', self._render_status_update(messenger, 'resolved', broken))
 
     def test_status_update_context_includes_users(self):
         class Incident:

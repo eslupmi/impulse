@@ -31,7 +31,7 @@ def actions(sample_incident):
     messenger.post_unassignment_notification = AsyncMock()
     messenger.post_freeze_notification = AsyncMock()
     messenger.task_management_integration = Mock(
-        handle_button_press=AsyncMock(return_value={"task_link": "https://task/1"})
+        handle_button_press=AsyncMock(return_value={"success": True, "task_url": "https://task/1"})
     )
     queue = Mock(
         delete_by_id=AsyncMock(),
@@ -146,7 +146,7 @@ def test_task_accepts_empty_body(actions, body):
     assert response.status_code == 200
     assert response.json() == {
         "success": True,
-        "result": {"task_link": "https://task/1"},
+        "result": {"success": True, "task_url": "https://task/1"},
     }
     actions.messenger.task_management_integration.handle_button_press.assert_awaited_once_with(
         actions.incident, actions.queue

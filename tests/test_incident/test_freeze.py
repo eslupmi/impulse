@@ -5,12 +5,16 @@ This module tests the freeze/unfreeze functionality added to the Incident class,
 including freezing incidents, automatic unfreezing, and freeze state checks.
 """
 from datetime import datetime, timezone, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from app.im.application import Application
+from app.im.users import ProfileUser, UserManager
 from app.incident.incident import Incident, IncidentConfig, remove_freeze_source
 from app.incident.freeze import FreezeSource
+from impulse_messenger_api import ProviderDescriptor
 from tests.utils import create_alert_payload
 
 INHIBITION_SOURCE_PARENT = "source-uniq-id"
@@ -66,16 +70,34 @@ class TestIncidentFreeze:
 
     def test_can_manual_unfreeze_manual_time_freeze(self, sample_incident):
         until = datetime.now(timezone.utc) + timedelta(hours=1)
-        user = Mock(id="u1", username="alice", name="Alice")
         with patch.object(sample_incident, "dump"):
-            sample_incident.freeze(until, user, FreezeSource.TIME)
+            sample_incident.freeze(until, FreezeSource.TIME)
         assert sample_incident.can_manual_unfreeze() is True
+
+    @pytest.mark.asyncio
+    async def test_freeze_assigns_messenger_name_of_configured_user(self, sample_incident):
+        app = Application.__new__(Application)
+        app.provider = SimpleNamespace(descriptor=ProviderDescriptor('test'))
+        app.users = UserManager()
+        app.users.add_user('U1', ProfileUser('oleg', 'U1', True, 'Oleg Ivanov', 'oleg.ivanov'), config_name='oleg')
+        app.post_freeze_notification = AsyncMock()
+        app.update_incident_message = AsyncMock()
+        queue = SimpleNamespace(delete_by_id=AsyncMock(), put=AsyncMock())
+        until = datetime.now(timezone.utc) + timedelta(hours=1)
+
+        with patch.object(sample_incident, "dump"):
+            assert await app.handle_ui_freeze(sample_incident, until, 'U1', queue) is True
+
+        assert sample_incident.frozen_until == until
+        assert sample_incident.assigned_user_id == 'U1'
+        assert sample_incident.assigned_user == 'oleg.ivanov'
+        assert sample_incident.assigned_fullname == 'Oleg Ivanov'
 
     def test_can_manual_unfreeze_false_for_maintenance(self, sample_incident):
         until = datetime.now(timezone.utc) + timedelta(hours=1)
         with patch.object(sample_incident, "dump"):
             sample_incident.set_maintenance_parent()
-            sample_incident.freeze(until, user=None, source=FreezeSource.MAINTENANCE)
+            sample_incident.freeze(until, source=FreezeSource.MAINTENANCE)
         assert sample_incident.can_manual_unfreeze() is False
 
     def test_can_manual_unfreeze_false_without_frozen_until(self, sample_incident):
