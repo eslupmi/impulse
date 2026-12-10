@@ -33,11 +33,11 @@
     display: none;
 }
 
-/* Columns: Type | three content columns of the notification type | actions. Cards are subgrid rows,
-   so the columns stay aligned across cards. */
+/* Card body columns: two content columns of the notification type | actions. Cards are subgrid rows,
+   so the columns stay aligned across cards; the top line (type, creator) spans all of them. */
 .notification-panel-list {
     display: grid;
-    grid-template-columns: max-content minmax(72px, max-content) minmax(0, 1fr) max-content max-content;
+    grid-template-columns: minmax(72px, max-content) minmax(0, 1fr) max-content;
     column-gap: 12px;
     row-gap: 10px;
     min-width: 360px;
@@ -81,8 +81,18 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
+.notification-header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    padding: 8px 12px 0;
+}
+
 .notification-type {
-    padding: 10px 0 10px 12px;
+    flex-shrink: 0;
     color: var(--fg-primary);
     opacity: 0.6;
     font-size: 12px;
@@ -91,9 +101,20 @@
     white-space: nowrap;
 }
 
+.notification-creator {
+    min-width: 0;
+    max-width: 240px;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .notification-actions {
     grid-column: -2;
     align-self: center;
+    padding-bottom: 2px;
     display: flex;
     align-items: center;
     gap: 6px;

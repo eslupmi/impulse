@@ -85,10 +85,19 @@ function renderRow({type, key, item}) {
     row.className = "notification-row";
     row.dataset.type = type;
 
-    const typeCell = document.createElement("div");
-    typeCell.className = "notification-type";
-    typeCell.textContent = TYPE_LABELS[type] || type;
-    row.append(typeCell, ...item.cells());
+    // Top line: type on the left, creator on the right.
+    const header = document.createElement("div");
+    header.className = "notification-header";
+    const typeLabel = document.createElement("span");
+    typeLabel.className = "notification-type";
+    typeLabel.textContent = TYPE_LABELS[type] || type;
+    header.append(typeLabel);
+    const creator = item.creator ? item.creator() : null;
+    if (creator) {
+        creator.classList.add("notification-creator");
+        header.append(creator);
+    }
+    row.append(header, ...item.cells());
 
     const actions = document.createElement("div");
     actions.className = "notification-actions";
@@ -153,8 +162,10 @@ function autoOpenAllowed() {
 }
 
 /**
- * Replace the notifications of one type. Each item: {id, cells: () => Node[], actions?: () => Node[]}.
- * cells fill the content columns after the Type column; actions go left of the row's minus button.
+ * Replace the notifications of one type.
+ * Each item: {id, cells: () => Node[], creator?: () => Node, actions?: () => Node[]}.
+ * creator goes to the right of the type in the top line; cells fill the two content columns
+ * under it; actions go after them, at the right end of the card.
  */
 export function setNotifications(type, items) {
     const prevCount = allNotifications().length;

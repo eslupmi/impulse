@@ -8,17 +8,17 @@
     transform: translateY(1px);
 }
 
-/* Maintenance notification cells (content columns 2-4 of the notification panel). */
+/* Maintenance notification: body cells (time, comment) and the creator in the top line. */
 .maintenance-notification-times {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 10px 0;
+    padding: 4px 0 10px 12px;
 }
 
 .maintenance-notification-comment {
     min-width: 0;
-    padding: 10px 0;
+    padding: 4px 0 10px;
     color: var(--fg-primary);
     font-size: 14px;
     line-height: 1.35;
@@ -29,18 +29,8 @@
 }
 
 .maintenance-notification-owner {
-    width: 120px;
-    max-width: 120px;
-    padding: 10px 0;
-    display: block;
     color: var(--link-primary);
-    font-size: 12px;
-    line-height: 1.35;
     text-decoration: none;
-    text-align: right;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .maintenance-notification-time-left {

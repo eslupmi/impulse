@@ -8,10 +8,10 @@ Maintenance periods are created in the calendar behind the **maintenance** butto
 
 ## Active maintenance
 
-Every active maintenance period is shown as a **Maintenance** notification in the [notification panel](ui.md#notification-panel): time left, start and end, comment and owner.
+Every active maintenance period is shown as a **Maintenance** notification in the [notification panel](ui.md#notification-panel): the owner in its top line, then time left, start and end, and the comment.
 
 ## Ending a period early
 
-An authenticated user can end any active period from its notification: hover over the notification row and click the round **■** button (**End now**), left of the row's **−** button. On touch devices the button is always visible.
+An authenticated user can end any active period from its notification: hover over the notification and click the round **■** button (**End now**) at its right end. On touch devices the button is always visible.
 
 The period is saved with its end set to the current moment, without confirmation. Incidents frozen by it are unfrozen unless another active period still covers them. The notification disappears from the panel and the period stays in the calendar as a past, shortened period.

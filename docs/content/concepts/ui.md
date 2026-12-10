@@ -39,9 +39,9 @@ The footer can be divided into 3 parts:
 
 #### Notification panel
 
-Clicking the notifications counter opens the notification panel above the footer. Each row is one notification: its type (for now only **Maintenance**) followed by the type-specific content. The counter shows the number of all active notifications.
+Clicking the notifications counter opens the notification panel above the footer. Each notification is a separate card: the top line shows its type (for now only **Maintenance**) on the left and its creator on the right, the type-specific content is below. The counter shows the number of all active notifications.
 
-- Hover over a row and click its round **−** button to hide that notification. Hiding the last visible notification closes the panel.
+- Hover over a notification and click the round **−** button on its top-right corner to hide it. Hiding the last visible notification closes the panel.
 - On touch devices the button is always visible.
 - Clicking the counter closes the panel; clicking it again opens the panel with all active notifications, hidden ones included.
 
