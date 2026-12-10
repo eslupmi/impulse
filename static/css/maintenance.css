@@ -18,7 +18,7 @@
 
 .maintenance-notification-comment {
     min-width: 0;
-    padding: 4px 0 10px;
+    padding: 4px 12px 10px 0;
     color: var(--fg-primary);
     font-size: 14px;
     line-height: 1.35;

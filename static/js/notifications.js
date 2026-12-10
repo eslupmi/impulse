@@ -165,7 +165,7 @@ function autoOpenAllowed() {
  * Replace the notifications of one type.
  * Each item: {id, cells: () => Node[], creator?: () => Node, actions?: () => Node[]}.
  * creator goes to the right of the type in the top line; cells fill the two content columns
- * under it; actions go after them, at the right end of the card.
+ * under it; actions sit on the bottom-right corner of the card.
  */
 export function setNotifications(type, items) {
     const prevCount = allNotifications().length;
