@@ -12,6 +12,7 @@ import {
 import {createEditableFilterBadge} from "./filters.js";
 import {validateAndFormatMatcher, validateMatcher} from "./matcher.js";
 import {getIsAuthenticated, onAuthChange} from "./auth.js";
+import {attachTooltip, initNotificationPanel, setNotifications} from "./notifications.js";
 import {createUserSelector, getAssignableUserById, initUserSelector} from "./user_selector.js";
 import {
     captureCalendarViewAnchor,
@@ -38,8 +39,6 @@ let configWeekStart = "Mon";
 let messengerType = "";
 let userTimezone = null;
 let cachedActiveWindows = [];
-let popupClosedThisSession = false;
-let popupVisible = false;
 let activeMaintenanceTimer = null;
 
 const ACTIVE_MAINTENANCE_RERENDER_MS = 30000;
@@ -95,66 +94,48 @@ function getCurrentlyActiveWindows(windows, now = new Date()) {
     return windows.filter((w) => isMaintenanceWindowActive(w.start, w.end, now));
 }
 
-function updateActiveCounter(count) {
-    const counter = document.getElementById("maintenance-active-counter");
-    if (!counter) return;
-    if (count > 0) {
-        counter.textContent = String(count);
-        counter.classList.remove("hidden");
-        counter.setAttribute("aria-label", count === 1
-            ? "1 active maintenance window"
-            : `${count} active maintenance windows`);
-    } else {
-        counter.textContent = "";
-        counter.classList.add("hidden");
-        counter.setAttribute("aria-label", "Active maintenance");
+function activeWindowKey(window) {
+    return window.id || `${window.start}|${window.end}|${window.owner_id || ""}|${window.comment || ""}`;
+}
+
+function maintenanceNotificationCells(window, now) {
+    const times = document.createElement("div");
+    times.className = "maintenance-notification-times";
+
+    const timeLeft = document.createElement("div");
+    timeLeft.className = "maintenance-notification-time-left";
+    timeLeft.textContent = formatTimeLeft(window.end, now);
+
+    const timeRange = document.createElement("div");
+    timeRange.className = "maintenance-notification-time-range";
+    timeRange.textContent = formatTimeRange(window.start, window.end);
+
+    times.append(timeLeft, timeRange);
+
+    const comment = document.createElement("div");
+    comment.className = "maintenance-notification-comment";
+    comment.textContent = window.comment || "";
+
+    const owner = document.createElement(window.owner_url ? "a" : "span");
+    owner.className = "maintenance-notification-owner";
+    owner.textContent = window.owner_full_name || "";
+    owner.title = window.owner_full_name || "";
+    if (window.owner_url) {
+        owner.href = window.owner_url;
+        owner.target = "_blank";
+        owner.rel = "noopener noreferrer";
     }
-}
 
-function showActiveMaintenancePopup() {
-    const popup = document.getElementById("maintenance-active-popup");
-    if (!popup) return;
-    popup.classList.remove("hidden");
-    popupVisible = true;
-}
-
-function hideActiveMaintenancePopup() {
-    hideEndNowTooltip();
-    const popup = document.getElementById("maintenance-active-popup");
-    if (!popup) return;
-    popup.classList.add("hidden");
-    popupVisible = false;
-}
-
-let endNowTooltip = null;
-
-function showEndNowTooltip(button) {
-    hideEndNowTooltip();
-    // Lives in <body>: the popup panel has overflow: hidden and would clip it.
-    const tooltip = document.createElement("div");
-    tooltip.className = "maintenance-end-now-tooltip";
-    tooltip.textContent = "End now";
-    const rect = button.getBoundingClientRect();
-    tooltip.style.left = `${rect.left + rect.width / 2}px`;
-    tooltip.style.top = `${rect.top}px`;
-    document.body.appendChild(tooltip);
-    endNowTooltip = tooltip;
-}
-
-function hideEndNowTooltip() {
-    endNowTooltip?.remove();
-    endNowTooltip = null;
+    return [times, comment, owner];
 }
 
 function createEndNowButton(windowId) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "cross maintenance-active-popup-end";
+    button.className = "round-btn stop-btn maintenance-end-now";
     button.setAttribute("aria-label", "End now");
-    button.addEventListener("mouseenter", () => showEndNowTooltip(button));
-    button.addEventListener("mouseleave", hideEndNowTooltip);
+    attachTooltip(button, "End now");
     button.addEventListener("click", async () => {
-        hideEndNowTooltip();
         button.disabled = true;
         try {
             await endMaintenanceWindowNow(windowId);
@@ -186,137 +167,31 @@ async function endMaintenanceWindowNow(windowId) {
         );
         if (saved) {
             cachedActiveWindows = cachedActiveWindows.filter((w) => w.id !== windowId);
-            refreshActiveMaintenanceDisplay();
+            publishMaintenanceNotifications();
         }
     });
 }
 
-function renderActiveMaintenancePopup(windows) {
-    const list = document.getElementById("maintenance-active-popup-list");
-    if (!list) return;
-    hideEndNowTooltip();
-    list.replaceChildren();
-    const canEnd = getIsAuthenticated();
-    list.classList.toggle("can-end", canEnd);
-    const now = new Date();
-    const activeWindows = windows.filter((window) => isMaintenanceWindowActive(window.start, window.end, now));
-    activeWindows.forEach((window, index) => {
-        const row = document.createElement("div");
-        row.className = "maintenance-active-popup-row";
-
-        const times = document.createElement("div");
-        times.className = "maintenance-active-popup-times";
-
-        const timeLeft = document.createElement("div");
-        timeLeft.className = "maintenance-active-popup-time-left";
-        timeLeft.textContent = formatTimeLeft(window.end, now);
-
-        const timeRange = document.createElement("div");
-        timeRange.className = "maintenance-active-popup-time-range";
-        timeRange.textContent = formatTimeRange(window.start, window.end);
-
-        times.append(timeLeft, timeRange);
-
-        const comment = document.createElement("div");
-        comment.className = "maintenance-active-popup-comment";
-        comment.textContent = window.comment || "";
-
-        row.append(times, comment);
-
-        const owner = document.createElement(window.owner_url ? "a" : "span");
-        owner.className = "maintenance-active-popup-owner";
-        owner.textContent = window.owner_full_name || "";
-        owner.title = window.owner_full_name || "";
-        if (window.owner_url) {
-            owner.href = window.owner_url;
-            owner.target = "_blank";
-            owner.rel = "noopener noreferrer";
-        }
-        row.append(owner);
-
-        if (canEnd && window.id) {
-            row.append(createEndNowButton(window.id));
-        }
-
-        list.appendChild(row);
-        if (index < activeWindows.length - 1) {
-            const divider = document.createElement("div");
-            divider.className = "maintenance-active-popup-row-divider";
-            divider.setAttribute("aria-hidden", "true");
-            list.appendChild(divider);
-        }
-    });
-}
-
-function refreshActiveMaintenanceDisplay() {
-    const now = new Date();
+function publishMaintenanceNotifications(now = new Date()) {
     cachedActiveWindows = getCurrentlyActiveWindows(cachedActiveWindows, now);
-    const count = cachedActiveWindows.length;
-    updateActiveCounter(count);
-    if (count === 0) {
-        hideActiveMaintenancePopup();
-        return;
-    }
-    renderActiveMaintenancePopup(cachedActiveWindows);
+    setNotifications("maintenance", cachedActiveWindows.map((window) => ({
+        id: activeWindowKey(window),
+        cells: () => maintenanceNotificationCells(window, new Date()),
+        // Logged-in users can end any active window; checked on every render (auth may change).
+        actions: () => (getIsAuthenticated() && window.id ? [createEndNowButton(window.id)] : []),
+    })));
 }
 
 globalThis.handleActiveMaintenance = function(list) {
-    const incoming = Array.isArray(list) ? list : [];
-    const prevCount = getCurrentlyActiveWindows(cachedActiveWindows).length;
-    cachedActiveWindows = incoming;
-    const active = getCurrentlyActiveWindows(cachedActiveWindows);
-    const count = active.length;
-    updateActiveCounter(count);
-
-    if (count === 0) {
-        hideActiveMaintenancePopup();
-        return;
-    }
-
-    renderActiveMaintenancePopup(active);
-
-    if (prevCount === 0 && count > 0 && !getIsAuthenticated() && !popupClosedThisSession) {
-        showActiveMaintenancePopup();
-    }
+    cachedActiveWindows = Array.isArray(list) ? list : [];
+    publishMaintenanceNotifications();
 };
 
 function setupActiveMaintenanceUI() {
-    const counter = document.getElementById("maintenance-active-counter");
-    const closeBtn = document.getElementById("maintenance-active-popup-close");
-
-    counter?.addEventListener("click", () => {
-        if (popupVisible) {
-            hideActiveMaintenancePopup();
-        } else {
-            showActiveMaintenancePopup();
-        }
-    });
-
-    closeBtn?.addEventListener("click", () => {
-        popupClosedThisSession = true;
-        hideActiveMaintenancePopup();
-    });
-
-    document.getElementById("maintenance-active-popup-list")
-        ?.addEventListener("scroll", hideEndNowTooltip);
-
-    onAuthChange((authenticated) => {
-        const active = getCurrentlyActiveWindows(cachedActiveWindows);
-        if (active.length > 0) {
-            renderActiveMaintenancePopup(active);
-        }
-        if (authenticated) {
-            hideActiveMaintenancePopup();
-            return;
-        }
-        if (cachedActiveWindows.length > 0 && !popupClosedThisSession) {
-            showActiveMaintenancePopup();
-        }
-    });
-
+    initNotificationPanel();
     if (activeMaintenanceTimer === null) {
         activeMaintenanceTimer = setInterval(() => {
-            refreshActiveMaintenanceDisplay();
+            publishMaintenanceNotifications();
         }, ACTIVE_MAINTENANCE_RERENDER_MS);
     }
 }

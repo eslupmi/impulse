@@ -499,11 +499,6 @@ strong {
     top: 0;
     right: 0;
     transform: translate(50%, -50%);
-}
-
-/* Round close button: filter badges and the active maintenance popup. */
-#filter-list .cross,
-#maintenance-active-popup-list .cross {
     width: 20px;
     height: 20px;
     margin: 0;
@@ -517,25 +512,20 @@ strong {
     transition: opacity 0s linear 200ms;
 }
 
-/* Show the close button only for the hovered (or keyboard-focused) filter / maintenance row. */
+/* Show the close button only for the hovered (or keyboard-focused) filter. */
 #filter-list .filter-badge:hover .cross,
-#filter-list .cross:focus-visible,
-#maintenance-active-popup-list .maintenance-active-popup-row:hover .cross,
-#maintenance-active-popup-list .cross:focus-visible {
+#filter-list .cross:focus-visible {
     opacity: 1;
     transition-delay: 0s;
 }
 
 /* Shift the button slightly toward the background: a light one darkens, a dark one lightens. */
-#filter-list .cross:hover,
-#maintenance-active-popup-list .cross:hover {
+#filter-list .cross:hover {
     background: color-mix(in srgb, var(--search-icon-color) 80%, var(--bg-header));
 }
 
 #filter-list .cross::before,
-#filter-list .cross::after,
-#maintenance-active-popup-list .cross::before,
-#maintenance-active-popup-list .cross::after {
+#filter-list .cross::after {
     height: 10px;
     background: currentColor;
 }
