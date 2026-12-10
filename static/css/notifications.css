@@ -1,0 +1,177 @@
+/* Footer counter of active notifications (all types). */
+.notification-counter {
+    flex-shrink: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border: none;
+    border-radius: 9px;
+    background: var(--status-badge-firing);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.notification-counter.hidden {
+    display: none;
+}
+
+/* Notification panel above the footer counter. */
+.notification-panel {
+    position: fixed;
+    bottom: 38px;
+    right: 20px;
+    z-index: 1001;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.notification-panel.hidden {
+    display: none;
+}
+
+.notification-panel-box {
+    background: var(--modal-bg, var(--bg-primary));
+    border: 1.5px solid var(--border-primary);
+    border-radius: 6px;
+    min-width: 360px;
+    max-width: 680px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+}
+
+/* Columns: Type | three content columns of the notification type | actions (minus etc.). */
+.notification-panel-list {
+    display: grid;
+    grid-template-columns: max-content minmax(72px, max-content) minmax(0, 1fr) max-content max-content;
+    column-gap: 12px;
+    max-height: 240px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.notification-panel-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.notification-panel-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.notification-panel-list::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+    border: 1px solid transparent;
+    background-clip: padding-box;
+}
+
+.notification-panel-list::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+}
+
+/* A real box spanning the row (subgrid keeps the columns aligned), so hover covers the gaps too. */
+.notification-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: start;
+}
+
+.notification-row-divider {
+    grid-column: 1 / -1;
+    height: 0;
+    margin: 0 12px;
+    border-bottom: 1px solid var(--border-primary);
+}
+
+.notification-type {
+    padding: 10px 0 10px 12px;
+    color: var(--fg-primary);
+    opacity: 0.6;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.notification-actions {
+    grid-column: -2;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 12px;
+}
+
+.notification-panel-pointer {
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid var(--border-primary);
+    margin-right: 4px;
+    margin-top: -1px;
+}
+
+/* Round 20px button with the look of the filter remove button (#filter-list .cross in style.css). */
+.round-btn {
+    position: relative;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--search-icon-color);
+    color: var(--bg-header);
+    cursor: pointer;
+    /* Hide 200ms after hover is lost; no fade. */
+    opacity: 0;
+    transition: opacity 0s linear 200ms;
+}
+
+/* Shift the button slightly toward the background: a light one darkens, a dark one lightens. */
+.round-btn:hover {
+    background: color-mix(in srgb, var(--search-icon-color) 80%, var(--bg-header));
+}
+
+.minus-btn::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 1.5px;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+}
+
+/* Panel minus: top-right corner of the panel, half outside it. */
+.notification-panel-minimize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    transform: translate(50%, -50%);
+}
+
+.notification-panel:hover .notification-panel-minimize,
+.notification-row:hover .notification-actions .round-btn,
+.round-btn:focus-visible {
+    opacity: 1;
+    transition-delay: 0s;
+}
+
+/* No hover on touch devices: keep the buttons visible. */
+@media (hover: none) {
+    .round-btn {
+        opacity: 1;
+    }
+}
