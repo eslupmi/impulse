@@ -29,7 +29,8 @@
 }
 
 .maintenance-notification-owner {
-    color: var(--link-primary);
+    /* Same color as the footer "online" text. */
+    color: var(--online-status-indicator);
     text-decoration: none;
 }
 
