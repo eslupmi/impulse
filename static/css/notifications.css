@@ -23,8 +23,9 @@
 /* Notification stack above the footer counter: each notification is a separate card. */
 .notification-panel {
     position: fixed;
-    /* The list padding leaves room for the corner minus. */
-    bottom: 38px;
+    /* Footer (29px) + 20px, the gap between cards, minus the list's 10px bottom padding that leaves room
+       for the corner buttons: the first card sits as far from the footer as the cards from each other. */
+    bottom: 39px;
     right: 10px;
     z-index: 1001;
 }
@@ -33,17 +34,18 @@
     display: none;
 }
 
-/* Card body columns: two content columns of the notification type | actions. Cards are subgrid rows,
-   so the columns stay aligned across cards; the top line (type, creator) spans all of them. */
+/* Card body columns: two content columns of the notification type. Cards are subgrid rows, so the columns
+   stay aligned across cards; the top line (type, creator) spans both of them. */
 .notification-panel-list {
     display: grid;
-    grid-template-columns: minmax(72px, max-content) minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
     column-gap: 12px;
-    row-gap: 10px;
+    /* Room for the corner buttons of neighbouring cards: bottom-right of one, top-right of the next. */
+    row-gap: 20px;
     min-width: 360px;
     max-width: 700px;
     max-height: 340px;
-    padding: 10px 10px 0 0;
+    padding: 10px 10px 10px 0;
     box-sizing: border-box;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -75,7 +77,8 @@
     grid-template-columns: subgrid;
     align-items: start;
     position: relative;
-    background: var(--modal-bg, var(--bg-primary));
+    /* A little text color in the page background: slightly darker in the light theme, lighter in the dark one. */
+    background: color-mix(in srgb, var(--bg-primary) 95%, var(--fg-primary));
     border: 1.5px solid var(--border-primary);
     border-radius: 6px;
 }
@@ -110,14 +113,16 @@
     text-overflow: ellipsis;
 }
 
+/* Actions: bottom-right corner of the card, half outside it (mirrors the corner minus). */
 .notification-actions {
-    grid-column: -2;
-    align-self: center;
-    padding-bottom: 2px;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 6px;
-    padding-right: 12px;
+    transform: translate(50%, 50%);
 }
 
 .notification-actions:empty {
@@ -158,6 +163,22 @@
     transform: translate(-50%, -50%);
 }
 
+.stop-btn::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+}
+
+.round-btn:disabled {
+    cursor: default;
+}
+
 /* Notification minus: top-right corner of its card, half outside it (like the filter remove button). */
 .notification-row-minimize {
     position: absolute;
@@ -178,4 +199,18 @@
     .round-btn {
         opacity: 1;
     }
+}
+
+.notification-tooltip {
+    position: fixed;
+    z-index: 1002;
+    transform: translateY(calc(-100% - 6px));
+    padding: 4px 8px;
+    border-radius: 4px;
+    background-color: var(--tooltip-bg);
+    color: var(--fg-inverse);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
 }

@@ -12,7 +12,7 @@ import {
 import {createEditableFilterBadge} from "./filters.js";
 import {validateAndFormatMatcher, validateMatcher} from "./matcher.js";
 import {getIsAuthenticated, onAuthChange} from "./auth.js";
-import {initNotificationPanel, setNotifications} from "./notifications.js";
+import {attachTooltip, initNotificationPanel, setNotifications} from "./notifications.js";
 import {createUserSelector, getAssignableUserById, initUserSelector} from "./user_selector.js";
 import {
     captureCalendarViewAnchor,
@@ -132,12 +132,57 @@ function maintenanceNotificationOwner(window) {
     return owner;
 }
 
+function createEndNowButton(windowId) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "round-btn stop-btn maintenance-end-now";
+    button.setAttribute("aria-label", "End now");
+    attachTooltip(button, "End now");
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+            await endMaintenanceWindowNow(windowId);
+        } finally {
+            button.disabled = false;
+        }
+    });
+    return button;
+}
+
+async function endMaintenanceWindowNow(windowId) {
+    if (!windowId || !getIsAuthenticated()) return;
+    await runMaintenanceMutation(async () => {
+        const previousWindows = await loadWindows();
+        const index = previousWindows.findIndex((w) => w.id === windowId);
+        if (index === -1) {
+            showNotification("Maintenance window not found");
+            return;
+        }
+        const now = new Date();
+        const window = previousWindows[index];
+        if (!isMaintenanceWindowActive(window.start, window.end, now)) return;
+        const windows = [...previousWindows];
+        windows[index] = {...window, end: now.toISOString()};
+        const saved = await persistMaintenanceMutation(
+            {event: "save_maintenance", data: windows[index]},
+            windows,
+            previousWindows,
+        );
+        if (saved) {
+            cachedActiveWindows = cachedActiveWindows.filter((w) => w.id !== windowId);
+            publishMaintenanceNotifications();
+        }
+    });
+}
+
 function publishMaintenanceNotifications(now = new Date()) {
     cachedActiveWindows = getCurrentlyActiveWindows(cachedActiveWindows, now);
     setNotifications("maintenance", cachedActiveWindows.map((window) => ({
         id: activeWindowKey(window),
         cells: () => maintenanceNotificationCells(window, new Date()),
         creator: () => maintenanceNotificationOwner(window),
+        // Logged-in users can end any active window; checked on every render (auth may change).
+        actions: () => (getIsAuthenticated() && window.id ? [createEndNowButton(window.id)] : []),
     })));
 }
 

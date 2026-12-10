@@ -95,6 +95,7 @@ class MaintenanceManager:
 
     def _active_window_payload(self, window: MaintenanceWindow) -> dict:
         payload: dict = {
+            "id": window.id,
             "start": window.starts_at.isoformat(),
             "end": window.ends_at.isoformat(),
             "comment": window.comment,
