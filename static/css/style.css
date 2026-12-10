@@ -124,7 +124,11 @@ strong {
 .tabulator .tabulator-header {
     background-color: var(--table-header-bg) !important;
     height: 32px !important;
-    border-bottom: 0px solid var(--table-border) !important;
+    border-bottom: 1px solid var(--border-secondary) !important;
+}
+
+[data-theme="dark"] .tabulator .tabulator-header {
+    border-bottom-color: var(--table-border) !important;
 }
 
 .tabulator-header .tabulator-col {
@@ -311,10 +315,22 @@ strong {
 .filter-input-wrapper {
     display: flex;
     align-items: center;
+    box-sizing: border-box;
+    border: 1px solid var(--border-secondary);
     border-radius: 8px;
     height: 30px;
     box-shadow: none;
     background: var(--bg-primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="dark"] .filter-input-wrapper {
+    border-color: var(--table-border);
+}
+
+.filter-input-wrapper:has(#filter-input.has-error) {
+    border-color: var(--status-error);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-error) 25%, transparent);
 }
 
 #filter-input {
@@ -370,10 +386,6 @@ strong {
 
 #filter-error.hidden {
     display: none;
-}
-
-#filter-input.has-error {
-    border-color: var(--status-error);
 }
 
 .pill-label {
@@ -832,7 +844,11 @@ strong {
 
 .tabulator-footer {
     background-color: var(--footer-bg) !important;
-    border-top: 0px solid var(--border-primary) !important;
+    border-top: 1px solid var(--border-secondary) !important;
+}
+
+[data-theme="dark"] .tabulator-footer {
+    border-top-color: var(--table-border) !important;
 }
 
 .tabulator-footer .tabulator-footer-contents {
@@ -956,10 +972,13 @@ strong {
     padding-top: 17px;
 }
 
+.tabulator .tabulator-tableholder .tabulator-placeholder {
+    height: 100%;
+}
+
 .tabulator-placeholder-contents {
-    width: 1242px;
-    margin-left: 0px;
-    margin-top: 50px;
+    width: 100%;
+    margin: 0;
 }
 
 .status-indicator {
@@ -1003,8 +1022,11 @@ strong {
 .user-selector-column {
     overflow: visible !important;
     align-content: center;
-	padding-right: 20px;
-	width: 150px;
+}
+
+/* Tabulator's own cell padding outranks a bare class; 24px lines the selector up with the filter input. */
+.tabulator-row .tabulator-cell.user-selector-column {
+    padding-right: 24px;
 }
 
 .user-selector-container {

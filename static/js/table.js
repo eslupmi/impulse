@@ -167,8 +167,8 @@ async function initializeTable() {
             {
                 title: "",
                 field: "_assigned_user_id",
-                width: 120,
-                minWidth: 100,
+                width: 140,
+                minWidth: 120,
                 hozAlign: "right",
                 resizable: false,
                 headerSort: false,
