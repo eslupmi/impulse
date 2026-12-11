@@ -21,12 +21,15 @@ class StepHandler(BaseHandler):
     async def handle(self, uniq_id, identifier):
         incident = self.incidents.uniq_ids[uniq_id]
 
-        if incident.is_frozen:
-            logger.debug("Incident frozen, skipping chain step", extra={'uniq_id': incident.uniq_id})
+        if not incident.chain_is_active:
+            logger.debug("Incident chain inactive, skipping step", extra={'uniq_id': incident.uniq_id})
             return
 
         if not incident.ts:
             logger.debug("Incident has no thread, skipping chain step", extra={'uniq_id': incident.uniq_id})
+            return
+
+        if not 0 <= identifier < len(incident.chain_steps):
             return
 
         step = incident.chain_steps[identifier]
@@ -40,6 +43,8 @@ class StepHandler(BaseHandler):
 
             if webhook is not None:
                 result, r_code = await webhook.push(incident)
+                if not self._is_current_step(incident, identifier, step):
+                    return
                 incident.chain_update(identifier, done=True, result=r_code, status=result)
                 if result == 'ok':
                     logger.info("Webhook sent", extra={'uniq_id': incident.uniq_id, 'webhook': webhook_name, 'response': r_code})
@@ -55,4 +60,9 @@ class StepHandler(BaseHandler):
             await self.app._post_notification(incident, self.app.notification_header(incident), text)
         else:
             r_code = await self.app.notify(incident, step)
-            incident.chain_update(identifier, done=True, result=r_code)
+            if self._is_current_step(incident, identifier, step):
+                incident.chain_update(identifier, done=True, result=r_code)
+
+    @staticmethod
+    def _is_current_step(incident, identifier, step):
+        return identifier < len(incident.chain_steps) and incident.chain_steps[identifier] is step
