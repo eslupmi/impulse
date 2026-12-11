@@ -147,12 +147,9 @@ class AlertHandler(BaseHandler):
 
         if is_state_updated or is_status_updated:
             await present(
-                self.app.update,
-                incident_, incident_.status, alert_state, is_status_updated,
-                previous_payload=previous_payload,
+                self._present_webhook_update, incident_, incident_.status, alert_state, is_status_updated,
+                previous_payload, bool(incident_.is_frozen and incident_.frozen_alerts),
             )
-            if incident_.is_frozen and incident_.frozen_alerts:
-                await present(self.app.update_incident_message, incident_)
 
         should_notify = (previous_payload['status'] == 'firing' and alert_state['status'] == 'firing'
                          and (prev_status == 'firing' or incident_.frozen_alerts)
@@ -170,6 +167,13 @@ class AlertHandler(BaseHandler):
                 incident_, incident_notifications_partial_resolved, 'some alerts resolved',
                 alert_state, previous_payload,
             )
+
+    async def _present_webhook_update(
+        self, incident, status, payload, status_updated, previous_payload, refresh_frozen,
+    ):
+        await self.app.update(incident, status, payload, status_updated, previous_payload=previous_payload)
+        if refresh_frozen:
+            await self.app.update_incident_message(incident)
 
     async def apply_alert_freeze_change(self, incident_, prev_status):
         """Apply inhibition and maintenance before refreshing the messenger."""

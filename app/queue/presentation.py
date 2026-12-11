@@ -14,16 +14,20 @@ _pending: ContextVar[list[Callable[[], Awaitable[None]]] | None] = ContextVar('p
 @asynccontextmanager
 async def incident_change(lock, queue: 'AsyncQueue | None' = None):
     effects: list[Callable[[], Awaitable[None]]] = []
-    token = _pending.set(effects)
+    committed = False
     try:
         async with lock:
-            yield
-            if effects and queue is not None:
-                await queue.schedule_presentation(effects)
+            token = _pending.set(effects)
+            try:
+                yield
+                committed = True
+            finally:
+                _pending.reset(token)
+                if committed and effects and queue is not None:
+                    await queue.schedule_presentation(effects)
     finally:
-        _pending.reset(token)
-    if queue is None:
-        await send_presentations(effects)
+        if committed and queue is None:
+            await send_presentations(effects)
 
 
 async def send_presentations(effects: list[Callable[[], Awaitable[None]]]):
