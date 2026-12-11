@@ -37,31 +37,33 @@ class StepHandler(BaseHandler):
             logger.debug("Chain step already done, skipping", extra={'uniq_id': incident.uniq_id, 'step': identifier})
             return
 
-        if step['name'] == 'webhook':
-            webhook_name = step['value']
-            webhook = self.webhooks.get(webhook_name)
-
-            if webhook is not None:
-                result, r_code = await webhook.push(incident)
-                if not self._is_current_step(incident, identifier, step):
-                    return
-                incident.chain_update(identifier, done=True, result=r_code, status=result)
-                if result == 'ok':
-                    logger.info("Webhook sent", extra={'uniq_id': incident.uniq_id, 'webhook': webhook_name, 'response': r_code})
-                else:
-                    logger.warning("Webhook failed", extra={'uniq_id': incident.uniq_id, 'webhook': webhook_name, 'response': r_code})
-            else:
-                incident.chain_update(identifier, done=True, result=None)
-                logger.warning("Webhook undefined", extra={'uniq_id': incident.uniq_id, 'webhook': webhook_name})
-
-            text = self.app.notification_template(chain_step_webhook[self.app.type]).form_notification(
-                **chain_template_context(self.app, incident, step)
-            )
-            await self.app._post_notification(incident, self.app.notification_header(incident), text)
-        else:
+        if step['name'] != 'webhook':
             r_code = await self.app.notify(incident, step)
             if self._is_current_step(incident, identifier, step):
                 incident.chain_update(identifier, done=True, result=r_code)
+            return
+
+        webhook_name = step['value']
+        webhook = self.webhooks.get(webhook_name)
+
+        if webhook is not None:
+            result, r_code = await webhook.push(incident)
+            if not self._is_current_step(incident, identifier, step):
+                return
+            incident.chain_update(identifier, done=True, result=r_code, status=result)
+            extra = {'uniq_id': incident.uniq_id, 'webhook': webhook_name, 'response': r_code}
+            if result == 'ok':
+                logger.info("Webhook sent", extra=extra)
+            else:
+                logger.warning("Webhook failed", extra=extra)
+        else:
+            incident.chain_update(identifier, done=True, result=None)
+            logger.warning("Webhook undefined", extra={'uniq_id': incident.uniq_id, 'webhook': webhook_name})
+
+        text = self.app.notification_template(chain_step_webhook[self.app.type]).form_notification(
+            **chain_template_context(self.app, incident, step)
+        )
+        await self.app._post_notification(incident, self.app.notification_header(incident), text)
 
     @staticmethod
     def _is_current_step(incident, identifier, step):

@@ -56,7 +56,7 @@ class AlertFreezeHandler(BaseHandler):
     async def unfreeze(self, incident: 'Incident', fingerprint: str) -> bool:
         previous_status = incident.status
         chain_name = None
-        if previous_status == 'resolved' and incident.chain_enabled and not incident.chain_steps:
+        if incident.needs_chain_on_refire:
             _, chain_name = self.alert_handler.route.get_route(incident.payload)
         if not incident.unfreeze_alert(fingerprint, persist=False):
             return False

@@ -174,7 +174,8 @@ async def test_provider_failure_does_not_interrupt_child_release(runtime, clock)
     clock.current = at(10)
     assert await manager.alert_freeze_handler.freeze(source, 'a', at(200))
 
-    assert source.status == 'resolved' and source.childs == []
+    assert source.status == 'resolved'
+    assert source.childs == []
     assert one.parents == two.parents == []
     assert manager.application.update_incident_message.await_count == 2
 
@@ -221,7 +222,8 @@ async def test_step_result_is_not_written_into_a_released_chain(runtime, clock, 
 
     replacement, = incident.chain_steps
     assert replacement is not original
-    assert not replacement['done'] and replacement['result'] is None
+    assert not replacement['done']
+    assert replacement['result'] is None
     if step_type == 'webhook':
         app._post_notification.assert_not_awaited()
 
@@ -291,11 +293,13 @@ async def test_overlapping_inhibition_does_not_accumulate_elapsed_twice(runtime,
 
     clock.current = at(40)
     assert await manager.alert_freeze_handler.freeze(target, 'a', at(200))
-    assert target.status == 'resolved' and target.chain_active_seconds == 20
+    assert target.status == 'resolved'
+    assert target.chain_active_seconds == 20
 
     clock.current = at(60)
     assert await manager.alert_freeze_handler.unfreeze(target, 'a')
-    assert target.is_frozen and pending_steps(manager, target) == []
+    assert target.is_frozen
+    assert pending_steps(manager, target) == []
 
     clock.current = at(70)
     await manager.handle_alert(payload('source', 'critical', b='resolved'))
@@ -456,7 +460,8 @@ async def test_initial_registration_observes_alert_pause_and_existing_chain(runt
     assert [item.datetime for item in manager.queue.items
             if item.uniq_id == source.uniq_id and item.type == QueueItemType.UPDATE_STATUS] == [at(300)]
     if thaw_during_registration:
-        assert source.status == 'firing' and source.chain_steps[0] is step
+        assert source.status == 'firing'
+        assert source.chain_steps[0] is step
         assert pending_steps(manager, source) == [at(130)]
     else:
         assert source.status == 'resolved'

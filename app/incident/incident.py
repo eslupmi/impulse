@@ -116,6 +116,10 @@ class Incident:
         return self.chain_enabled and not self.is_frozen and self.status in ('firing', 'unknown')
 
     @property
+    def needs_chain_on_refire(self) -> bool:
+        return self.status == 'resolved' and self.chain_enabled and not self.chain_steps
+
+    @property
     def frozen_fingerprints(self) -> set[str]:
         return {alert['fingerprint'] for alert in self.frozen_alerts}
 
@@ -169,27 +173,33 @@ class Incident:
             return
 
         now = datetime.now(UTC)
-        new_status = self.effective_status(self.payload)
-        if self.payload['status'] == 'firing':
-            # In held resolved, this date belongs to the last firing webhook.
-            # An unknown incident, or an unheld resolved incident with a firing payload, is already stale.
-            stale = self.status == 'unknown' or (
-                self.status == 'resolved' and (not had_frozen_alerts or self.status_update_datetime <= now)
-            )
-            if stale and new_status == 'firing':
-                new_status = self.status
-
-            if new_status == 'resolved':
-                if not self.frozen_alerts:
-                    self._schedule_status_change_by_timeout('resolved', now)
-                elif stale and (self.status == 'unknown' or not had_frozen_alerts):
-                    self.status_update_datetime = now
+        new_status = self._status_after_alert_freeze(had_frozen_alerts, now)
 
         if new_status == 'resolved':
             self._pause_alert_chain(chain_active_seconds)
         self._prepare_refiring_chain(new_status, chains, chain_name)
         self._change_status(new_status, now)
         self.dump()
+
+    def _status_after_alert_freeze(self, had_frozen_alerts: bool, now: datetime) -> str:
+        new_status = self.effective_status(self.payload)
+        if self.payload['status'] != 'firing':
+            return new_status
+
+        # Resolved and unknown incidents without a firing deadline use the timer for retention.
+        missing_firing_deadline = self.status == 'unknown' or (
+            self.status == 'resolved' and not had_frozen_alerts
+        )
+        stale = missing_firing_deadline or (self.status == 'resolved' and self.status_update_datetime <= now)
+        if stale and new_status == 'firing':
+            new_status = self.status
+
+        if new_status == 'resolved':
+            if not self.frozen_alerts:
+                self._schedule_status_change_by_timeout('resolved', now)
+            elif missing_firing_deadline:
+                self.status_update_datetime = now
+        return new_status
 
     def generate_link(self, public_url) -> str:
         from app.im.application import Application
@@ -512,7 +522,7 @@ class Incident:
                 self.chain_active_seconds = chain_active_seconds
 
     def _prepare_refiring_chain(self, new_status: str, chains, chain_name):
-        if self.status == 'resolved' and new_status == 'firing' and self.chain_enabled and not self.chain_steps:
+        if new_status == 'firing' and self.needs_chain_on_refire:
             self.generate_chain(chains, chain_name, persist=False)
 
     def _change_status(self, status: str, now: datetime) -> bool:

@@ -127,27 +127,20 @@ class AlertHandler(BaseHandler):
         effective_status = incident_.effective_status(alert_state)
         is_new_firing_alerts_added, is_some_firing_alerts_removed = self._check_alert_changes(config, incident_, alert_state)
 
-        if prev_status == 'resolved' and effective_status == 'firing' and incident_.chain_enabled and not incident_.chain_steps:
-            _, chain_name = self.route.get_route(alert_state)
-            is_status_updated, is_state_updated = incident_.update_state(
-                alert_state, chains=self.app.chains, chain_name=chain_name,
-            )
-        elif effective_status == 'resolved' and incident_.frozen_alerts and incident_.chain_is_active:
-            elapsed = await self.queue.active_chain_seconds(incident_)
-            is_status_updated, is_state_updated = incident_.update_state(alert_state, chain_active_seconds=elapsed)
-        else:
-            is_status_updated, is_state_updated = incident_.update_state(alert_state)
+        is_status_updated, is_state_updated = await self._update_webhook_state(
+            incident_, alert_state, effective_status,
+        )
 
         status = incident_.status
         updated = incident_.updated
         scheduled_from = datetime.now(UTC)
         await self.queue.update(incident_.uniq_id, incident_.status_update_datetime, status)
         await self._handle_inhibition_state_change(incident_, prev_status)
-        if status == incident_.status and updated == incident_.updated:
+        if self._status_is_current(incident_, status, updated):
             await self._schedule_active_chain(incident_, scheduled_from)
 
         if is_state_updated or is_status_updated:
-            notify_status = is_status_updated and status == incident_.status and updated == incident_.updated
+            notify_status = is_status_updated and self._status_is_current(incident_, status, updated)
             await self.app.update(
                 incident_, incident_.status, alert_state, notify_status,
                 previous_payload=previous_payload,
@@ -171,6 +164,19 @@ class AlertHandler(BaseHandler):
                 alert_state, previous_payload,
             )
 
+    async def _update_webhook_state(
+        self, incident_: Incident, alert_state: dict, effective_status: str,
+    ) -> tuple[bool, bool]:
+        if effective_status == 'firing' and incident_.needs_chain_on_refire:
+            _, chain_name = self.route.get_route(alert_state)
+            return incident_.update_state(alert_state, chains=self.app.chains, chain_name=chain_name)
+
+        if effective_status == 'resolved' and incident_.frozen_alerts and incident_.chain_is_active:
+            elapsed = await self.queue.active_chain_seconds(incident_)
+            return incident_.update_state(alert_state, chain_active_seconds=elapsed)
+
+        return incident_.update_state(alert_state)
+
     async def apply_alert_freeze_change(self, incident_: Incident, prev_status: str):
         """Synchronize the status and escalation schedule before refreshing messages."""
         status = incident_.status
@@ -180,17 +186,21 @@ class AlertHandler(BaseHandler):
             if status != prev_status:
                 logger.info("Status updated", extra={'uniq_id': incident_.uniq_id, 'status': status})
                 await self._handle_inhibition_state_change(incident_, prev_status)
-                if status == incident_.status == 'firing' and updated == incident_.updated:
+                if status == 'firing' and self._status_is_current(incident_, status, updated):
                     await self._schedule_active_chain(incident_, updated)
 
         try:
-            if status != prev_status and status == incident_.status and updated == incident_.updated and not incident_.is_frozen:
+            if status != prev_status and self._status_is_current(incident_, status, updated) and not incident_.is_frozen:
                 await self.app.update(incident_, status, incident_.payload, True, previous_payload=incident_.payload)
             else:
                 await self.app.update_incident_message(incident_)
         except MESSENGER_TRANSPORT_ERRORS + (RuntimeError, TemplateError) as error:
             logger.warning("Failed to refresh alert freeze message",
                            extra={'uniq_id': incident_.uniq_id, 'error': str(error)})
+
+    @staticmethod
+    def _status_is_current(incident: Incident, status: str, updated: datetime) -> bool:
+        return status == incident.status and updated == incident.updated
 
     async def _schedule_active_chain(self, incident_: Incident, scheduled_from: datetime):
         if incident_.chain_is_active:

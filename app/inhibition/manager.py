@@ -139,6 +139,9 @@ class InhibitionManager:
             if await self._unfreeze_target_if_no_parents(incident):
                 await self.application.update_incident_message(incident)
 
+        self._prune_missing_children()
+
+    def _prune_missing_children(self):
         for incident in self.incidents.uniq_ids.values():
             stale_childs = [
                 child_id for child_id in incident.childs
@@ -176,7 +179,7 @@ class InhibitionManager:
 
     async def _cleanup_source(self, source: 'Incident'):
         changed_targets = []
-        for child_uniq_id in list(source.childs):
+        for child_uniq_id in source.childs.copy():
             target = self.incidents.uniq_ids.get(child_uniq_id)
             if not target:
                 continue
