@@ -9,7 +9,8 @@ import {
 import {loadFiltersFromArrayToURL} from "./filters.js";
 import {initializeSorting} from "./sorters.js";
 import {initUserSelector, userSelectorFormatter} from "./user_selector.js";
-import {initActionButtons, actionButtonsFormatter} from "./action_buttons.js";
+import {initActionButtons, actionButtonsFormatter, positionFreezePopup} from "./action_buttons.js";
+import {syncAuthElements} from "./auth.js";
 
 const relativeFields = [];
 const incidentDetailsSelector = ".tabulator-responsive-collapse";
@@ -26,6 +27,7 @@ function toggleIncidentDetails(row) {
     details.style.display = expanded ? "" : "none";
     element.setAttribute("aria-expanded", String(expanded));
     row.normalizeHeight();
+    positionFreezePopup();
 }
 
 const tableOptions = {
@@ -66,6 +68,10 @@ const tableOptions = {
 
 const table = new Tabulator("#data-table", tableOptions);
 table.initialDataLoaded = false;
+table.on("renderComplete", () => {
+    syncAuthElements(document.getElementById("data-table"));
+    positionFreezePopup();
+});
 table.on("rowClick", (event, row) => {
     if (!event.target.closest(rowClickExclusions) && window.getSelection()?.isCollapsed) {
         toggleIncidentDetails(row);

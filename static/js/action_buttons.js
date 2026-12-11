@@ -1,5 +1,5 @@
 import {getBaseUrl} from "./utils.js";
-import {getIsAuthenticated, onAuthChange} from "./auth.js";
+import {bindAuthElement, getIsAuthenticated, onAuthChange, syncAuthElements} from "./auth.js";
 
 const PIN_ICON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.598 4.00156L7.74802 0.151562C7.64646 0.05 7.51365 0 7.38083 0C7.24802 0 7.11521 0.05 7.01365 0.151562L4.49646 2.67031C4.30583 2.64844 4.11365 2.63906 3.92146 2.63906C2.77771 2.63906 1.63396 3.01563 0.694896 3.76875C0.63803 3.81441 0.591421 3.87154 0.558105 3.93641C0.524789 4.00129 0.505513 4.07245 0.501533 4.14527C0.497553 4.21809 0.508958 4.29093 0.535005 4.35905C0.561053 4.42717 0.601158 4.48904 0.652709 4.54063L3.49177 7.37969L0.126146 10.7422C0.0849036 10.7832 0.05945 10.8374 0.0542713 10.8953L0.0011464 11.4766C-0.0129161 11.6234 0.104271 11.7484 0.249584 11.7484C0.257396 11.7484 0.265209 11.7484 0.273021 11.7469L0.854271 11.6938C0.912084 11.6891 0.966771 11.6625 1.0074 11.6219L4.37302 8.25625L7.21208 11.0953C7.31365 11.1969 7.44646 11.2469 7.57927 11.2469C7.73083 11.2469 7.88083 11.1813 7.98396 11.0531C8.86365 9.95469 9.22927 8.57969 9.08083 7.25L11.598 4.73281C11.7996 4.53281 11.7996 4.20469 11.598 4.00156ZM8.28396 6.45781L7.90115 6.84062L7.96052 7.37813C8.05363 8.20948 7.88774 9.0493 7.48552 9.78281L1.96833 4.2625C2.1699 4.15156 2.37927 4.05781 2.59802 3.98281C3.02302 3.83594 3.46833 3.7625 3.92146 3.7625C4.07146 3.7625 4.22302 3.77031 4.37302 3.7875L4.91052 3.84688L5.29333 3.46406L7.3824 1.375L10.3746 4.36719L8.28396 6.45781Z" fill="currentColor"/></svg>`;
 
@@ -15,6 +15,7 @@ const FREEZE_OPTIONS = [
 
 let featureFlags = {};
 let activeFreezePopup = null;
+const pendingFreezes = new Set();
 
 function initActionButtons(uiConfig) {
     featureFlags = uiConfig.features || {};
@@ -22,12 +23,36 @@ function initActionButtons(uiConfig) {
 
 function closeFreezePopup() {
     if (activeFreezePopup) {
-        activeFreezePopup.remove();
+        const {anchor, popup} = activeFreezePopup;
         activeFreezePopup = null;
+        anchor.setAttribute("aria-expanded", "false");
+        popup.remove();
     }
 }
 
+function positionFreezePopup() {
+    if (!activeFreezePopup) return;
+    const {anchor, popup} = activeFreezePopup;
+    if (!anchor.getClientRects().length) {
+        closeFreezePopup();
+        return;
+    }
+
+    const rect = anchor.getBoundingClientRect();
+    const width = popup.offsetWidth;
+    const height = popup.offsetHeight;
+    popup.style.left = `${Math.max(4, Math.min(rect.right - width, window.innerWidth - width - 4))}px`;
+    popup.style.top = `${rect.bottom + height + 4 <= window.innerHeight
+        ? rect.bottom + 4
+        : Math.max(4, Math.min(rect.top - height - 4, window.innerHeight - height - 4))}px`;
+}
+
 document.addEventListener("click", () => closeFreezePopup());
+document.addEventListener("scroll", positionFreezePopup, true);
+window.addEventListener("resize", positionFreezePopup);
+onAuthChange(authenticated => {
+    if (!authenticated) closeFreezePopup();
+});
 
 function formatFrozenUntil(unixTimestamp) {
     if (!unixTimestamp) return "";
@@ -75,75 +100,55 @@ function createTaskButton(uniqId, taskLink, isFrozen) {
     }
 
     pinBtn.title = "Create task";
+    let pending = false;
+    const syncButton = bindActionButton(pinBtn, () => !pending && !pinBtn.classList.contains("active"));
     pinBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         closeFreezePopup();
-        pinBtn.disabled = true;
+        pending = true;
+        syncButton();
         try {
             const response = await postAction("/task", {uniq_id: uniqId});
             if (response.ok) {
                 pinBtn.classList.add("active");
             } else {
-                pinBtn.disabled = false;
                 logActionError("task", response.status);
             }
         } catch (err) {
-            pinBtn.disabled = false;
             console.error("Task request failed:", err);
+        } finally {
+            pending = false;
+            syncButton();
         }
     });
     return pinBtn;
 }
 
 function configureFreezeButton(freezeBtn, {isFrozen, canManualUnfreeze, frozenUntil, frozenByInhibition, frozenByMaintenance, uniqId}) {
-    if (!isFrozen) {
-        freezeBtn.title = "Freeze";
-        freezeBtn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            if (activeFreezePopup) {
-                closeFreezePopup();
-                return;
-            }
-            showFreezePopup(freezeBtn, (option) => postAction("/freeze", {uniq_id: uniqId, freeze_option: option}), "freeze");
-        });
+    if (isFrozen && !canManualUnfreeze) {
+        freezeBtn.classList.add("active", "inhibited");
+        freezeBtn.title = getInhibitedFreezeTitle(frozenByMaintenance, frozenByInhibition, frozenUntil);
+        freezeBtn.disabled = true;
         return;
     }
 
-    freezeBtn.classList.add("active");
-    if (canManualUnfreeze) {
-        freezeBtn.title = `Frozen until ${formatFrozenUntil(frozenUntil)}`;
-        freezeBtn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            closeFreezePopup();
-            freezeBtn.disabled = true;
-            try {
-                const response = await postAction("/unfreeze", {uniq_id: uniqId});
-                if (response.ok) {
-                    freezeBtn.classList.remove("active");
-                } else {
-                    logActionError("unfreeze", response.status);
-                }
-            } catch (err) {
-                console.error("Unfreeze request failed:", err);
-            } finally {
-                freezeBtn.disabled = false;
-            }
-        });
-        return;
-    }
-
-    freezeBtn.classList.add("inhibited");
-    freezeBtn.title = getInhibitedFreezeTitle(frozenByMaintenance, frozenByInhibition, frozenUntil);
-    freezeBtn.disabled = true;
+    configureFreezeToggle(freezeBtn, {
+        key: uniqId,
+        target: "incident",
+        frozen: isFrozen,
+        frozenTitle: `Frozen until ${formatFrozenUntil(frozenUntil)}`,
+        freeze: option => postAction("/freeze", {uniq_id: uniqId, freeze_option: option}),
+        unfreeze: () => postAction("/unfreeze", {uniq_id: uniqId}),
+    });
 }
 
-function applyAuthStateToButtons(buttons, authenticated) {
-    buttons.forEach(btn => {
-        if (!authenticated && !btn.disabled) {
-            btn.disabled = true;
-            btn.classList.add("auth-disabled");
-        }
-    });
+function bindActionButton(button, canUse) {
+    const update = authenticated => {
+        button.disabled = !authenticated || !canUse();
+        button.classList.toggle("auth-disabled", !authenticated);
+    };
+    bindAuthElement(button, update);
+    return () => update(getIsAuthenticated());
 }
 
 function actionButtonsFormatter(cell) {
@@ -166,10 +171,8 @@ function actionButtonsFormatter(cell) {
     const canManualUnfreeze = frozenUntil && !frozenByInhibition && !frozenByMaintenance;
     const uniqId = data.uniq_id;
 
-    const buttons = [];
-
     if (featureFlags.task_management) {
-        buttons.push(createTaskButton(uniqId, taskLink, isFrozen));
+        container.appendChild(createTaskButton(uniqId, taskLink, isFrozen));
     }
 
     const freezeBtn = createButton(SNOWFLAKE_ICON, "action-btn action-btn-freeze");
@@ -181,22 +184,7 @@ function actionButtonsFormatter(cell) {
         frozenByMaintenance,
         uniqId,
     });
-    buttons.push(freezeBtn);
-
-    applyAuthStateToButtons(buttons, getIsAuthenticated());
-    buttons.forEach(btn => container.appendChild(btn));
-
-    onAuthChange((isAuth) => {
-        buttons.forEach(btn => {
-            if (isAuth && btn.classList.contains("auth-disabled")) {
-                btn.disabled = false;
-                btn.classList.remove("auth-disabled");
-            } else if (!isAuth && !btn.classList.contains("active") && !btn.classList.contains("inhibited")) {
-                btn.disabled = true;
-                btn.classList.add("auth-disabled");
-            }
-        });
-    });
+    container.appendChild(freezeBtn);
 
     return container;
 }
@@ -209,8 +197,10 @@ function createButton(iconHtml, className) {
     return btn;
 }
 
-function showFreezePopup(anchorBtn, freeze, actionName) {
+function showFreezePopup(anchorBtn, freeze) {
+    const wasOpen = activeFreezePopup?.anchor === anchorBtn;
     closeFreezePopup();
+    if (wasOpen) return;
 
     const popup = document.createElement("div");
     popup.className = "freeze-popup";
@@ -221,37 +211,77 @@ function showFreezePopup(anchorBtn, freeze, actionName) {
             divider.className = "freeze-popup-divider";
             popup.appendChild(divider);
         }
-        const item = document.createElement("div");
+        const item = document.createElement("button");
+        item.type = "button";
         item.className = "freeze-popup-option";
         item.textContent = opt.label;
-        item.addEventListener("click", async (e) => {
-            e.stopPropagation();
+        item.addEventListener("click", () => {
             closeFreezePopup();
-            anchorBtn.disabled = true;
-            try {
-                const response = await freeze(opt.value);
-                if (response.ok) {
-                    anchorBtn.classList.add("active");
-                } else {
-                    logActionError(actionName, response.status);
-                }
-            } catch (err) {
-                console.error("Freeze request failed:", err);
-            } finally {
-                anchorBtn.disabled = false;
-            }
+            void freeze(opt.value);
         });
         popup.appendChild(item);
     });
 
-    anchorBtn.appendChild(popup);
-    activeFreezePopup = popup;
+    document.body.appendChild(popup);
+    activeFreezePopup = {anchor: anchorBtn, popup};
+    anchorBtn.setAttribute("aria-expanded", "true");
 
-    popup.addEventListener("click", (e) => e.stopPropagation());
+    positionFreezePopup();
+    popup.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            closeFreezePopup();
+            anchorBtn.focus();
+        }
+    });
+    popup.addEventListener("focusout", event => {
+        if (event.relatedTarget !== anchorBtn && !popup.contains(event.relatedTarget)) {
+            closeFreezePopup();
+        }
+    });
+    popup.querySelector("button").focus({preventScroll: true});
 }
 
-function alertPath(uniqId, fingerprint) {
-    return `/api/incidents/${encodeURIComponent(uniqId)}/alerts/${encodeURIComponent(fingerprint)}`;
+function configureFreezeToggle(button, {key, target, frozen, frozenTitle, freeze, unfreeze}) {
+    const action = frozen ? "Unfreeze" : "Freeze";
+    button.classList.toggle("active", Boolean(frozen));
+    button.title = frozen ? frozenTitle : target === "alert" ? "Freeze alert" : "Freeze";
+    button.setAttribute("aria-label", `${action} ${target}`);
+    if (!frozen) button.setAttribute("aria-expanded", "false");
+
+    let submitted = false;
+    const canUse = () => !submitted && !pendingFreezes.has(key);
+    const syncButton = bindActionButton(button, canUse);
+
+    async function submit(request) {
+        if (!canUse() || !getIsAuthenticated() || !button.isConnected) return;
+        pendingFreezes.add(key);
+        syncButton();
+        try {
+            const response = await request();
+            // The WebSocket update rebuilds the button with the current action and tooltip.
+            submitted = response.ok;
+            if (!submitted) {
+                logActionError(`${action} ${target}`, response.status);
+                showFreezeError(action, target);
+            }
+        } catch (err) {
+            console.error(`${action} ${target} request failed:`, err);
+            showFreezeError(action, target);
+        } finally {
+            pendingFreezes.delete(key);
+            syncAuthElements();
+        }
+    }
+
+    button.addEventListener("click", event => {
+        event.stopPropagation();
+        if (frozen) {
+            closeFreezePopup();
+            void submit(unfreeze);
+        } else {
+            showFreezePopup(button, option => submit(() => freeze(option)));
+        }
+    });
 }
 
 function createAlertFreezeButton({uniqId, fingerprint, frozenUntil, canFreeze}) {
@@ -260,53 +290,26 @@ function createAlertFreezeButton({uniqId, fingerprint, frozenUntil, canFreeze}) 
     }
 
     const btn = createButton(SNOWFLAKE_ICON, "action-btn alert-freeze-btn");
-    if (frozenUntil) {
-        btn.classList.add("active");
-        btn.title = `Alert frozen until ${formatFrozenUntil(frozenUntil)}`;
-        btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            closeFreezePopup();
-            btn.disabled = true;
-            try {
-                const response = await postAction(`${alertPath(uniqId, fingerprint)}/unfreeze`, {});
-                if (response.ok) {
-                    btn.classList.remove("active");
-                } else {
-                    logActionError("alert unfreeze", response.status);
-                }
-            } catch (err) {
-                console.error("Alert unfreeze request failed:", err);
-            } finally {
-                btn.disabled = false;
-            }
-        });
-    } else {
-        btn.title = "Freeze alert";
-        btn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            if (activeFreezePopup) {
-                closeFreezePopup();
-                return;
-            }
-            showFreezePopup(
-                btn,
-                (option) => postAction(`${alertPath(uniqId, fingerprint)}/freeze`, {freeze_option: option}),
-                "alert freeze",
-            );
-        });
-    }
-
-    applyAuthStateToButtons([btn], getIsAuthenticated());
-    onAuthChange((isAuth) => {
-        if (isAuth && btn.classList.contains("auth-disabled")) {
-            btn.disabled = false;
-            btn.classList.remove("auth-disabled");
-        } else if (!isAuth && !btn.disabled) {
-            btn.disabled = true;
-            btn.classList.add("auth-disabled");
-        }
+    const path = `/api/incidents/${encodeURIComponent(uniqId)}/alerts/${encodeURIComponent(fingerprint)}`;
+    configureFreezeToggle(btn, {
+        key: path,
+        target: "alert",
+        frozen: Boolean(frozenUntil),
+        frozenTitle: `Alert frozen until ${formatFrozenUntil(frozenUntil)}`,
+        freeze: option => postAction(`${path}/freeze`, {freeze_option: option}),
+        unfreeze: () => postAction(`${path}/unfreeze`, {}),
     });
+
     return btn;
+}
+
+function showFreezeError(action, target) {
+    const notification = document.createElement("div");
+    notification.className = "overlap-notification show";
+    notification.setAttribute("role", "alert");
+    notification.textContent = `Could not ${action.toLowerCase()} the ${target}. Try again.`;
+    document.body.appendChild(notification);
+    setTimeout(() => notification.remove(), 4000);
 }
 
 async function postAction(endpoint, body) {
@@ -323,4 +326,4 @@ function logActionError(action, status) {
     console.error(`${action} action failed:`, status);
 }
 
-export {initActionButtons, actionButtonsFormatter, createAlertFreezeButton};
+export {initActionButtons, actionButtonsFormatter, createAlertFreezeButton, positionFreezePopup};

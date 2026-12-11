@@ -1,5 +1,5 @@
 import {getBaseUrl} from "./utils.js";
-import {getCurrentUser, getIsAuthenticated, onAuthChange} from "./auth.js";
+import {bindAuthElement, getCurrentUser, getIsAuthenticated} from "./auth.js";
 
 let assignableUsers = [];
 
@@ -276,8 +276,7 @@ function createUserSelector({
         hideOptions();
     }
 
-    setReadonlyState();
-    onAuthChange(() => setReadonlyState());
+    bindAuthElement(input, setReadonlyState);
 
     function selectInputText() {
         if (!input.readOnly) {
