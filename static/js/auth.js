@@ -3,7 +3,6 @@ import {getBaseUrl} from "./utils.js";
 let isAuthenticated = false;
 let currentUser = null;
 const authListeners = [];
-const authElementEvent = "impulse-auth-change";
 
 function getElements() {
     return {
@@ -28,9 +27,11 @@ function setUiState(authenticated, userData) {
         const displayName = userData.full_name || userData.username || userData.email || userData.id || "user";
         username.textContent = displayName;
         wrapper.classList.add("logged-in");
+        currentUser = userData;
     } else {
         username.textContent = "";
         wrapper.classList.remove("logged-in");
+        currentUser = null;
     }
 
 }
@@ -44,14 +45,21 @@ async function refreshAuthState() {
         });
 
         if (!response.ok) {
-            setAuthState(false, null);
+            isAuthenticated = false;
+            currentUser = null;
+            setUiState(false, null);
             return;
         }
 
         const payload = await response.json();
-        setAuthState(Boolean(payload?.authenticated), payload?.user);
+        isAuthenticated = Boolean(payload?.authenticated);
+        setUiState(isAuthenticated, payload?.user);
+        authListeners.forEach(cb => cb(isAuthenticated));
     } catch {
-        setAuthState(false, null);
+        isAuthenticated = false;
+        currentUser = null;
+        setUiState(false, null);
+        authListeners.forEach(cb => cb(false));
     }
 }
 
@@ -67,7 +75,10 @@ async function handleLogout() {
         method: "POST",
         credentials: "same-origin",
     });
-    setAuthState(false, null);
+    isAuthenticated = false;
+    currentUser = null;
+    setUiState(false, null);
+    authListeners.forEach(cb => cb(false));
 }
 
 async function initAuthControls() {
@@ -90,26 +101,8 @@ function onAuthChange(callback) {
     authListeners.push(callback);
 }
 
-function bindAuthElement(element, update) {
-    element.dataset.authBound = "";
-    element.addEventListener(authElementEvent, () => update(isAuthenticated));
-    update(isAuthenticated);
-}
-
-function syncAuthElements(root = document) {
-    root.querySelectorAll("[data-auth-bound]").forEach(element => element.dispatchEvent(new Event(authElementEvent)));
-}
-
-function setAuthState(authenticated, user) {
-    isAuthenticated = authenticated;
-    currentUser = authenticated ? user ?? null : null;
-    setUiState(authenticated, user);
-    authListeners.forEach(callback => callback(authenticated));
-    syncAuthElements();
-}
-
 function getCurrentUser() {
     return currentUser;
 }
 
-export {initAuthControls, getIsAuthenticated, getCurrentUser, onAuthChange, bindAuthElement, syncAuthElements};
+export {initAuthControls, getIsAuthenticated, getCurrentUser, onAuthChange};

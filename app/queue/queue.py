@@ -1,14 +1,10 @@
 import asyncio
 from collections import namedtuple
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from app.logging import logger
 from app.queue.constants import QueueItemType
-
-if TYPE_CHECKING:
-    from app.incident.incident import Incident
 
 QueueItem = namedtuple('QueueItem', ['datetime', 'type', 'uniq_id', 'identifier', 'data'])
 
@@ -89,9 +85,6 @@ class AsyncQueue:
         async with self._lock:
             self._items.insert(0, new_item)
 
-    async def schedule_presentation(self, effects):
-        await self.put(datetime.now(UTC), QueueItemType.PRESENTATION, data=effects)
-
     async def recreate(self, status: str, uniq_id: str, incident_chain: list, chain_active_seconds: float = 0.0):
         """Recreate queue items for incident chain using relative seconds.
 
@@ -100,35 +93,16 @@ class AsyncQueue:
         if status == 'firing' or status == 'unknown':
             now = datetime.now(UTC)
             async with self._lock:
-                self._recreate_steps(uniq_id, incident_chain, chain_active_seconds, now)
-
-    def _recreate_steps(self, uniq_id, steps, elapsed, now):
-        queued_steps = {
-            item.identifier for item in self._items
-            if item.uniq_id == uniq_id and item.type == QueueItemType.CHAIN_STEP
-        }
-        for index, step in enumerate(steps):
-            if step['done'] or index in queued_steps:
-                continue
-            schedule_at = now + timedelta(seconds=max(0, step['delay'] - elapsed))
-            self._insert_item_sorted(QueueItem(schedule_at, QueueItemType.CHAIN_STEP, uniq_id, index, None))
-
-    async def change_alert_freeze(
-        self, incident: 'Incident', fingerprint: str, commit: Callable[[], bool | None], until: datetime | None = None,
-    ) -> bool:
-        """Wait for the queue before writing the snapshot. Apply its schedule without suspending."""
-        async with self._lock:
-            if commit() is False:
-                return False
-            uniq_id = incident.uniq_id
-            self._delete_by_id_type_and_data_internal(uniq_id, QueueItemType.UNFREEZE_ALERT, fingerprint)
-            if until is not None:
-                self._insert_item_sorted(QueueItem(until, QueueItemType.UNFREEZE_ALERT, uniq_id, None, fingerprint))
-            self._update_status_item(uniq_id, incident.status_update_datetime, incident.status)
-            if incident.chain_is_active:
-                now = datetime.now(UTC)
-                self._recreate_steps(uniq_id, incident.chain_steps, incident.elapsed_chain_time(now), now)
-        return True
+                queued_steps = {
+                    item.identifier for item in self._items
+                    if item.uniq_id == uniq_id and item.type == QueueItemType.CHAIN_STEP
+                }
+                for i, s in enumerate(incident_chain):
+                    if s['done'] or i in queued_steps:
+                        continue
+                    remaining = s['delay'] - chain_active_seconds
+                    schedule_at = now + timedelta(seconds=max(0, remaining))
+                    self._insert_item_sorted(QueueItem(schedule_at, QueueItemType.CHAIN_STEP, uniq_id, i, None))
 
     @classmethod
     async def recreate_queue(cls, incidents):
@@ -145,12 +119,7 @@ class AsyncQueue:
                     data=incident.frozen_until_source
                 )
             elif not incident.is_frozen:
-                elapsed = incident.chain_active_seconds
-                if incident.chain_active_since is not None or incident.frozen_alerts:
-                    elapsed = incident.elapsed_chain_time(datetime.now(UTC))
-                await queue.recreate(
-                    incident.status, uniq_id, incident.get_chain(), elapsed,
-                )
+                await queue.recreate(incident.status, uniq_id, incident.get_chain(), incident.chain_active_seconds)
             for alert in incident.frozen_alerts:
                 await queue.put(alert['frozen_until'], QueueItemType.UNFREEZE_ALERT, uniq_id, data=alert['fingerprint'])
             if incident.status != 'deleted':
@@ -177,11 +146,12 @@ class AsyncQueue:
     async def update(self, uniq_id: str, incident_status_change: datetime, status: str):
         """Update queue for incident status change"""
         async with self._lock:
-            self._update_status_item(uniq_id, incident_status_change, status)
-
-    def _update_status_item(self, uniq_id, deadline, status):
-        self._delete_by_id_internal(uniq_id, delete_steps=status == 'resolved', delete_status=True)
-        self._insert_item_sorted(QueueItem(deadline, QueueItemType.UPDATE_STATUS, uniq_id, None, None))
+            if status == 'resolved':
+                self._delete_by_id_internal(uniq_id, delete_steps=True, delete_status=False)
+            self._delete_by_id_internal(uniq_id, delete_steps=False, delete_status=True)
+            
+            new_item = QueueItem(incident_status_change, QueueItemType.UPDATE_STATUS, uniq_id, None, None)
+            self._insert_item_sorted(new_item)
 
     def _delete_by_id_internal(self, uniq_id: str, delete_steps: bool = True, delete_status: bool = True):
         """Internal delete method that doesn't acquire lock"""

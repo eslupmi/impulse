@@ -11,15 +11,6 @@ from app.queue.handlers.status_update_handler import StatusUpdateHandler
 from app.queue.handlers.step_handler import StepHandler
 from app.queue.handlers.unfreeze_handler import UnfreezeHandler
 from app.queue.handlers.user_update_handler import UserUpdateHandler
-from app.queue.presentation import incident_change, send_presentations
-
-_STATE_EVENTS = frozenset({
-    QueueItemType.UPDATE_STATUS,
-    QueueItemType.STATUS_CHECK,
-    QueueItemType.UNFREEZE,
-    QueueItemType.UNFREEZE_ALERT,
-    QueueItemType.MAINTENANCE_START,
-})
 
 
 class AsyncQueueManager:
@@ -33,16 +24,13 @@ class AsyncQueueManager:
         self.incidents = incidents
         self.inhibition_manager = inhibition_manager
         self.maintenance_manager = maintenance_manager
-        self.mutation_lock = asyncio.Lock()
         self._init_handlers(application, webhooks, route_)
         self._running = False
         self._task = None
         self.check_owned: Callable[[], bool] | None = None
 
     def _init_handlers(self, application, webhooks, route_):
-        self.step_handler = StepHandler(
-            self.queue, application, self.incidents, webhooks, owns_runtime=self._owns_runtime,
-        )
+        self.step_handler = StepHandler(self.queue, application, self.incidents, webhooks)
         self.status_update_handler = StatusUpdateHandler(
             self.queue, application, self.incidents, self.inhibition_manager,
         )
@@ -53,7 +41,6 @@ class AsyncQueueManager:
         self.alert_handler = AlertHandler(
             self.queue, application, self.incidents, route_,
             self.inhibition_manager, self.maintenance_manager,
-            mutation_lock=self.mutation_lock, owns_runtime=self._owns_runtime,
         )
         self.alert_freeze_handler = AlertFreezeHandler(
             self.queue, application, self.incidents, self.alert_handler,
@@ -101,53 +88,42 @@ class AsyncQueueManager:
     async def handle_user_update(self, user_id: str):
         await self.user_update_handler.handle(user_id)
 
-    def _owns_runtime(self) -> bool:
-        return self.check_owned is None or self.check_owned()
-
     async def queue_handle_once(self):
-        if not self._owns_runtime():
+        if self.check_owned is not None and not self.check_owned():
+            return
+        type_, uniq_id, identifier, data = await self.queue.get_next_ready_item()
+        if type_ is None:
+            return
+        # Ownership can change while waiting for the queue lock.
+        if self.check_owned is not None and not self.check_owned():
             return
 
-        type_ = None
         try:
-            async with incident_change(self.mutation_lock):
-                if not self._owns_runtime():
-                    return
-                type_, uniq_id, identifier, data = await self.queue.get_next_ready_item()
-                # Ownership can change while waiting for the queue lock.
-                if not type_ or not self._owns_runtime():
-                    return
-                if type_ in _STATE_EVENTS:
-                    await self._dispatch(type_, uniq_id, identifier, data)
-            if type_ not in _STATE_EVENTS and self._owns_runtime():
-                await self._dispatch(type_, uniq_id, identifier, data)
+            if type_ == QueueItemType.UPDATE_STATUS:
+                await self.handle_status_update(uniq_id)
+            elif type_ == QueueItemType.STATUS_CHECK:
+                await self.handle_status_check(uniq_id)
+            elif type_ == QueueItemType.UPDATE_MESSAGE:
+                await self.handle_message_update(uniq_id)
+            elif type_ == QueueItemType.CHAIN_STEP:
+                await self.handle_step(uniq_id, identifier)
+            elif type_ == QueueItemType.ALERT:
+                await self.handle_alert(data)
+            elif type_ == QueueItemType.UNFREEZE:
+                await self.handle_unfreeze(uniq_id, data)
+            elif type_ == QueueItemType.UNFREEZE_ALERT:
+                await self.handle_alert_unfreeze(uniq_id, data)
+            elif type_ == QueueItemType.MAINTENANCE_START:
+                await self.handle_maintenance_start(identifier)
+            elif type_ == QueueItemType.MAINTENANCE_END:
+                await self.handle_maintenance_end(identifier)
+            elif type_ == QueueItemType.UPDATE_USER:
+                await self.handle_user_update(identifier)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error handling queue item {type_}", extra={'error': repr(e)})
+        
+        # Always yield control after processing an item
         await asyncio.sleep(0)
-
-    async def _dispatch(self, type_, uniq_id, identifier, data):
-        if type_ == QueueItemType.UPDATE_STATUS:
-            await self.handle_status_update(uniq_id)
-        elif type_ == QueueItemType.STATUS_CHECK:
-            await self.handle_status_check(uniq_id)
-        elif type_ == QueueItemType.UPDATE_MESSAGE:
-            await self.handle_message_update(uniq_id)
-        elif type_ == QueueItemType.CHAIN_STEP:
-            await self.handle_step(uniq_id, identifier)
-        elif type_ == QueueItemType.ALERT:
-            await self.handle_alert(data)
-        elif type_ == QueueItemType.UNFREEZE:
-            await self.handle_unfreeze(uniq_id, data)
-        elif type_ == QueueItemType.UNFREEZE_ALERT:
-            await self.handle_alert_unfreeze(uniq_id, data)
-        elif type_ == QueueItemType.MAINTENANCE_START:
-            await self.handle_maintenance_start(identifier)
-        elif type_ == QueueItemType.MAINTENANCE_END:
-            await self.handle_maintenance_end(identifier)
-        elif type_ == QueueItemType.UPDATE_USER:
-            await self.handle_user_update(identifier)
-        elif type_ == QueueItemType.PRESENTATION:
-            await send_presentations(data)
 
     def start_processing(self):
         if self._running:

@@ -1177,7 +1177,10 @@ strong {
 
 /* Freeze popup */
 .freeze-popup {
-    position: fixed;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 4px;
     z-index: 1000;
     background: var(--popup-bg);
     border: 1px solid var(--border-secondary);
@@ -1188,19 +1191,13 @@ strong {
 }
 
 .freeze-popup-option {
-    display: block;
-    width: 100%;
     padding: 6px 12px;
-    border: none;
-    background: transparent;
-    font-family: inherit;
     font-size: 13px;
     color: var(--fg-primary);
     cursor: pointer;
     white-space: nowrap;
 }
 
-.freeze-popup-option:hover,
-.freeze-popup-option:focus-visible {
+.freeze-popup-option:hover {
     color: var(--hover-fg);
 }

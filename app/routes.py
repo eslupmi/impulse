@@ -32,7 +32,6 @@ from app.middleware import (
     is_standby_mode,
     service_unavailable_response,
 )
-from app.queue.presentation import incident_change
 from app.resources import resource_directory
 from app.ui.static import UIStaticFiles, VersionedStaticFiles
 from app.ui.table_config import get_all_ui_config
@@ -51,9 +50,7 @@ _MSG_ID_REQUIRED = "id is required"
 async def _maintenance_save_side_effects(app, existing, saved, deleted):
     if is_standby_mode(app.state):
         return
-    async with incident_change(app.state.queue_manager.mutation_lock):
-        if not is_standby_mode(app.state):
-            await app.state.maintenance_manager.apply_save_side_effects(existing, saved, deleted)
+    await app.state.maintenance_manager.apply_save_side_effects(existing, saved, deleted)
 
 async def _send_saved_event(websocket, event, success, detail=None, data=None):
     message = {"event": event, "success": success}
@@ -245,8 +242,6 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
         _log_ui_action("assignment", incident, acting_user, target_user_id=user_id)
         assigned = await messenger.handle_ui_assignment(incident, user_id, queue, ui_user=acting_user)
         if not assigned and str(incident.assigned_user_id) != str(user_id):
-            if incident.is_frozen:
-                raise HTTPException(status_code=409, detail=_MSG_INCIDENT_FROZEN)
             raise HTTPException(status_code=502, detail="Could not resolve the assignment user")
         return {"success": assigned}
 
@@ -336,8 +331,6 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
             user_timezone=acting_user.get("timezone"), ui_user=acting_user,
         )
         if not frozen:
-            if incident.is_frozen:
-                raise HTTPException(status_code=409, detail="Incident is already frozen")
             raise HTTPException(status_code=502, detail="Could not freeze the incident")
         return {"success": True}
 
@@ -403,42 +396,37 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
     async def unfreeze_incident(request: Request, uniq_id: str):
         return await _unfreeze(request, uniq_id, _get_acting_user(request))
 
-    async def _freeze_alert(request, uniq_id, fingerprint, freeze_option, acting_user):
-        manager = request.app.state.queue_manager
-        async with incident_change(manager.mutation_lock, manager.queue):
-            if is_standby_mode(request.app.state):
-                raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
-            incident = _get_incident(request, uniq_id)
-            if incident.get_alert(fingerprint) is None:
-                raise HTTPException(status_code=404, detail=_MSG_ALERT_NOT_FOUND)
-            if incident.status not in incident.ALERT_FREEZE_STATUSES:
-                raise HTTPException(status_code=409, detail="Cannot freeze an alert of a closed incident")
-            if incident.get_frozen_alert(fingerprint) is not None:
-                raise HTTPException(status_code=409, detail="Alert is already frozen")
+    def _get_alert_freeze_handler(request: Request):
+        return request.app.state.queue_manager.alert_freeze_handler
 
-            _log_ui_action("alert freeze", incident, acting_user, fingerprint=fingerprint, freeze_option=freeze_option)
-            until = request.app.state.messenger.resolve_freeze_time(freeze_option, acting_user.get("timezone"))
-            frozen_by = acting_user.get("full_name") or acting_user.get("username") or ""
-            await manager.alert_freeze_handler.freeze(incident, fingerprint, until, frozen_by)
+    async def _freeze_alert(request, uniq_id, fingerprint, freeze_option, acting_user):
+        incident = _get_incident(request, uniq_id)
+        if incident.get_alert(fingerprint) is None:
+            raise HTTPException(status_code=404, detail=_MSG_ALERT_NOT_FOUND)
+        if incident.status not in incident.ALERT_FREEZE_STATUSES:
+            raise HTTPException(status_code=409, detail="Cannot freeze an alert of a closed incident")
+        if incident.get_frozen_alert(fingerprint) is not None:
+            raise HTTPException(status_code=409, detail="Alert is already frozen")
+
+        _log_ui_action("alert freeze", incident, acting_user, fingerprint=fingerprint, freeze_option=freeze_option)
+        until = request.app.state.messenger.resolve_freeze_time(freeze_option, acting_user.get("timezone"))
+        frozen_by = acting_user.get("full_name") or acting_user.get("username") or ""
+        await _get_alert_freeze_handler(request).freeze(incident, fingerprint, until, frozen_by)
         return {"success": True}
 
     async def _unfreeze_alert(request, uniq_id, fingerprint, acting_user):
-        manager = request.app.state.queue_manager
-        async with incident_change(manager.mutation_lock, manager.queue):
-            if is_standby_mode(request.app.state):
-                raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
-            incident = _get_incident(request, uniq_id)
-            if incident.get_frozen_alert(fingerprint) is None:
-                raise HTTPException(status_code=409, detail=_MSG_ALERT_NOT_FROZEN)
-            _log_ui_action("alert unfreeze", incident, acting_user, fingerprint=fingerprint)
-            await manager.alert_freeze_handler.unfreeze(incident, fingerprint)
+        incident = _get_incident(request, uniq_id)
+        if incident.get_frozen_alert(fingerprint) is None:
+            raise HTTPException(status_code=409, detail=_MSG_ALERT_NOT_FROZEN)
+
+        _log_ui_action("alert unfreeze", incident, acting_user, fingerprint=fingerprint)
+        await _get_alert_freeze_handler(request).unfreeze(incident, fingerprint)
         return {"success": True}
 
     @router.post("/api/incidents/{uniq_id}/alerts/{fingerprint}/freeze", responses={
         401: {"description": _MSG_AUTHENTICATION_REQUIRED},
         404: {"description": "Incident or alert not found"},
         409: {"description": "Alert already frozen or incident closed"},
-        503: {"description": STANDBY_MODE_MESSAGE},
     })
     async def freeze_incident_alert(request: Request, uniq_id: str, fingerprint: str, body: AlertFreezeRequest):
         return await _freeze_alert(
@@ -449,7 +437,6 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
         401: {"description": _MSG_AUTHENTICATION_REQUIRED},
         404: {"description": _MSG_INCIDENT_NOT_FOUND},
         409: {"description": _MSG_ALERT_NOT_FROZEN},
-        503: {"description": STANDBY_MODE_MESSAGE},
     })
     async def unfreeze_incident_alert(request: Request, uniq_id: str, fingerprint: str):
         return await _unfreeze_alert(request, uniq_id, fingerprint, _get_acting_user(request))
@@ -536,10 +523,8 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
                     event_type = message.get("event")
 
                     if event_type == "request_data":
-                        await incident_ws.handle_request_data(
-                            websocket, websocket.app.state.incidents, message.get("show_full_table", False),
-                            uniq_id=message.get("uniq_id"), refresh_id=message.get("refresh_id"),
-                        )
+                        show_full_table = message.get("show_full_table", False)
+                        await incident_ws.handle_request_data(websocket, websocket.app.state.incidents, show_full_table)
                     elif event_type == "ping":
                         await incident_ws.handle_ping(websocket)
                     elif event_type == "request_ui_chains":

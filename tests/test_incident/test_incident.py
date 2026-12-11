@@ -150,36 +150,28 @@ class TestIncident:
             assert result is True
 
 
-    def test_update_state_status_changed(self, sample_incident, sample_alert_payload, mock_unified_config):
+    def test_update_state_status_changed(self, sample_incident, sample_alert_payload):
         """Test updating incident state when status changes."""
         new_payload = sample_alert_payload.copy()
         new_payload['status'] = 'resolved'
 
-        with (
-            patch('app.incident.incident.get_config', return_value=mock_unified_config),
-            patch.object(sample_incident, 'dump') as dump,
-        ):
+        with patch.object(sample_incident, 'update_status') as mock_update_status, \
+                patch.object(sample_incident, 'dump'):
+            mock_update_status.return_value = True
             status_updated, state_updated = sample_incident.update_state(new_payload)
 
             assert status_updated is True
             assert state_updated is True
-            assert sample_incident.status == 'resolved'
             assert sample_incident.payload == new_payload
-            dump.assert_called_once()
 
-    def test_update_state_no_changes(self, sample_incident, sample_alert_payload, mock_unified_config):
+    def test_update_state_no_changes(self, sample_incident, sample_alert_payload):
         """Test updating incident state when nothing changes."""
-        updated = sample_incident.updated
-        with (
-            patch('app.incident.incident.get_config', return_value=mock_unified_config),
-            patch.object(sample_incident, 'dump') as dump,
-        ):
+        with patch.object(sample_incident, 'update_status') as mock_update_status:
+            mock_update_status.return_value = False
             status_updated, state_updated = sample_incident.update_state(sample_alert_payload)
 
             assert status_updated is False
             assert state_updated is False
-            assert sample_incident.updated == updated
-            dump.assert_called_once()
 
     def test_set_status(self, sample_incident):
         """Test setting status."""
@@ -359,7 +351,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
+    @patch('builtins.open', new_callable=mock_open)
     @patch('yaml.dump')
     def test_dump(self, mock_yaml_dump, mock_file_open, mock_get_config, mock_get_env_config, sample_incident, mock_unified_config, mock_environment_config):
         """Test dumping incident to file."""
@@ -377,7 +369,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
+    @patch('builtins.open', new_callable=mock_open)
     @patch('yaml.dump')
     def test_dump_closed_incident(self, mock_yaml_dump, mock_file_open, mock_get_config, mock_get_env_config, sample_incident, mock_unified_config, mock_environment_config):
         """Test dumping closed incident to file with correct filename."""
@@ -684,7 +676,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
+    @patch('builtins.open', new_callable=mock_open)
     @patch('yaml.dump')
     @patch('asyncio.get_event_loop')
     @patch('app.incident.incident.incident_ws')
@@ -707,7 +699,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
+    @patch('builtins.open', new_callable=mock_open)
     @patch('yaml.dump')
     @patch('asyncio.get_event_loop', side_effect=RuntimeError("No event loop"))
     @patch('app.incident.incident.incident_ws')
@@ -850,7 +842,7 @@ class TestIncidentInhibitionFields:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
+    @patch('builtins.open', new_callable=mock_open)
     @patch('yaml.dump')
     def test_dump_includes_inhibition_fields(
         self, mock_yaml_dump, mock_file_open, mock_get_config, mock_get_env_config, 

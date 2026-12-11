@@ -170,7 +170,6 @@ async def test_expired_owner_does_not_dequeue_work():
 async def test_ownership_loss_while_waiting_for_queue_lock_does_not_start_handler():
     manager = AsyncQueueManager.__new__(AsyncQueueManager)
     manager.queue = AsyncQueue()
-    manager.mutation_lock = asyncio.Lock()
     manager.check_owned = Mock(return_value=True)
     manager.handle_alert = AsyncMock()
     await manager.queue.put_first(datetime.now(UTC), QueueItemType.ALERT, data={'status': 'firing'})
@@ -178,7 +177,7 @@ async def test_ownership_loss_while_waiting_for_queue_lock_does_not_start_handle
     async with manager.queue._lock:
         processing = asyncio.create_task(manager.queue_handle_once())
         await asyncio.sleep(0)
-        assert manager.check_owned.call_count == 2
+        manager.check_owned.assert_called_once()
         assert not processing.done()
         manager.check_owned.return_value = False
 

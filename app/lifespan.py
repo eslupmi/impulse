@@ -148,7 +148,6 @@ async def create_main_objects(fastapi_app: FastAPI, reload=False):
         )
         inhibition_manager.attach_maintenance_manager(maintenance_manager)
         await inhibition_manager.reconcile_orphans()
-        await inhibition_manager.restore_relationships()
         _require_ownership(file_lock)
         user_scheduler = UserUpdateScheduler(queue, messenger.type)
         messenger.configure_scheduler(user_scheduler)

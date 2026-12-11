@@ -39,7 +39,6 @@ def actions(sample_incident):
         delete_by_id_and_type=AsyncMock(),
         put_first=AsyncMock(),
         recreate=AsyncMock(),
-        update=AsyncMock(),
     )
     app = FastAPI()
     app.state.incidents = Mock(

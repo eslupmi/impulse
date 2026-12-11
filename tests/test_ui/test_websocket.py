@@ -1,7 +1,6 @@
 """
 Unit tests for app.ui.websocket module.
 """
-import asyncio
 import json
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -93,53 +92,14 @@ class TestAsyncIncidentWS:
         """Test update_row method."""
         ws = AsyncIncidentWS()
         mock_incident = Mock()
-        websocket = AsyncMock()
-        ws.connections.add(websocket)
         mock_incident.get_table_data.return_value = {'id': '123', 'status': 'firing'}
 
-        with patch.object(ws, '_get_values', return_value={'field1': 'value1'}):
+        with patch.object(ws, '_get_values', return_value={'field1': 'value1'}), \
+                patch.object(ws, 'broadcast', new_callable=AsyncMock) as mock_broadcast:
             await ws.update_row(mock_incident)
 
-        mock_incident.get_table_data.assert_called_once_with({'field1': 'value1'})
-        assert json.loads(websocket.send_text.call_args.args[0]) == {
-            'event': 'update_row', 'data': {'id': '123', 'status': 'firing'},
-        }
-
-    @pytest.mark.asyncio
-    async def test_delayed_broadcast_uses_current_row_after_correlated_refresh(self, sample_incident):
-        ws = AsyncIncidentWS()
-        ws.connections.update((AsyncMock(), AsyncMock()))
-        slow_client, browser = ws.connections
-        new_client = AsyncMock()
-        waiting = asyncio.Event()
-        release = asyncio.Event()
-
-        async def delay_send(_message):
-            waiting.set()
-            await release.wait()
-
-        slow_client.send_text.side_effect = delay_send
-        incidents = Mock()
-        incidents.get_by_uniq_id.return_value = sample_incident
-
-        with patch.object(ws, '_get_values', return_value={}):
-            update = asyncio.create_task(ws.update_row(sample_incident))
-            try:
-                await asyncio.wait_for(waiting.wait(), timeout=2)
-                sample_incident.status = 'resolved'
-                ws.connections.add(new_client)
-                await ws.handle_request_data(
-                    browser, incidents, uniq_id=sample_incident.uniq_id, refresh_id=1,
-                )
-            finally:
-                release.set()
-                await update
-
-        refresh, broadcast = [json.loads(call.args[0]) for call in browser.send_text.await_args_list]
-        assert refresh["refresh_id"] == 1
-        assert refresh["data"]["_status"] == "resolved"
-        assert broadcast["data"] == refresh["data"]
-        new_client.send_text.assert_not_awaited()
+            mock_incident.get_table_data.assert_called_once_with({'field1': 'value1'})
+            mock_broadcast.assert_called_once_with('update_row', {'id': '123', 'status': 'firing'})
 
     @pytest.mark.asyncio
     async def test_add_row(self):

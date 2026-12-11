@@ -1,7 +1,6 @@
 import os
 import re
 import shutil
-from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from urllib.parse import urljoin
 
@@ -9,7 +8,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.config.validation import UIConfig
 from app.edition import EDITION
 from app.resources import resource_directory
 from app.routes import create_router
@@ -101,36 +99,6 @@ def test_websocket_sends_loaded_asset_version_on_connect_and_reconnect(make_clie
             assert websocket.receive_json() == {"event": "active_maintenance", "data": []}
             websocket.send_json({"event": "ping"})
             assert websocket.receive_json() == {"event": "pong"}
-
-
-def test_websocket_refresh_returns_only_the_requested_row(make_client, sample_incident, monkeypatch):
-    config = UIConfig(columns=[{"name": "state", "header": "Status", "value": "incident.status"}])
-    monkeypatch.setattr("app.ui.table_config.get_config", lambda: SimpleNamespace(ui_config=config))
-    client = make_client("/impulse")
-    client.app.state.maintenance_manager = SimpleNamespace(active_windows_payload=lambda: [])
-    incidents = SimpleNamespace(
-        get_by_uniq_id={sample_incident.uniq_id: sample_incident}.get,
-    )
-    client.app.state.incidents = incidents
-
-    with ThreadPoolExecutor(max_workers=1) as receiver, client.websocket_connect("/impulse/ws") as websocket:
-        def receive_json():
-            return receiver.submit(websocket.receive_json).result(timeout=5)
-
-        assert receive_json()["event"] == "static_version"
-        assert receive_json()["event"] == "active_maintenance"
-
-        websocket.send_json({"event": "request_data", "uniq_id": sample_incident.uniq_id, "refresh_id": 1})
-        reply = receive_json()
-        assert reply["event"] == "update_row"
-        assert reply["refresh_id"] == 1
-        assert reply["data"]["uniq_id"] == sample_incident.uniq_id
-        assert reply["data"]["state"] == sample_incident.status
-
-        websocket.send_json({"event": "request_data", "uniq_id": "missing", "refresh_id": 2})
-        assert receive_json() == {
-            "event": "remove_row", "data": {"uniq_id": "missing"}, "refresh_id": 2,
-        }
 
 
 @pytest.mark.parametrize("asset_path", ["js/table.js", "js/vendor/luxon.min.js", "css/colors.css", "index.html"])

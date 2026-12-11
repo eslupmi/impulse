@@ -1,5 +1,4 @@
-from datetime import UTC, datetime, timedelta
-from functools import partial
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.logging import logger
@@ -34,38 +33,22 @@ class AlertFreezeHandler(BaseHandler):
             logger.info("Ignoring stale alert unfreeze event", extra={'uniq_id': uniq_id, 'fingerprint': fingerprint})
             return
 
-        try:
-            await self.unfreeze(incident, fingerprint)
-        except OSError:
-            if incident.get_frozen_alert(fingerprint) is frozen:
-                # The queue already removed the event. Retry a failed storage commit.
-                await self.queue.put(
-                    datetime.now(UTC) + timedelta(seconds=1), QueueItemType.UNFREEZE_ALERT,
-                    uniq_id, data=fingerprint,
-                )
-            raise
+        await self.unfreeze(incident, fingerprint)
 
     async def freeze(self, incident: 'Incident', fingerprint: str, until: datetime, frozen_by: str = '') -> bool:
         alert = incident.get_alert(fingerprint)
-        if (incident.status not in incident.ALERT_FREEZE_STATUSES
-                or alert is None or incident.get_frozen_alert(fingerprint) is not None):
+        if alert is None or incident.get_frozen_alert(fingerprint) is not None:
             return False
 
-        previous_status = incident.status
-        await self.queue.change_alert_freeze(
-            incident, fingerprint, partial(incident.freeze_alert, alert, until, frozen_by), until,
-        )
-        await self.alert_handler.apply_alert_freeze_change(incident, previous_status)
+        incident.freeze_alert(alert, until, frozen_by)
+        await self.queue.put(until, QueueItemType.UNFREEZE_ALERT, incident.uniq_id, data=fingerprint)
+        await self.alert_handler.apply_alert_freeze_change(incident)
         return True
 
     async def unfreeze(self, incident: 'Incident', fingerprint: str) -> bool:
-        previous_status = incident.status
-        chain_name = None
-        if previous_status == 'resolved' and incident.chain_enabled and not incident.chain_steps:
-            _, chain_name = self.alert_handler.route.get_route(incident.payload)
-        commit = partial(incident.unfreeze_alert, fingerprint, chains=self.app.chains, chain_name=chain_name)
-        if not await self.queue.change_alert_freeze(incident, fingerprint, commit):
+        if not incident.unfreeze_alert(fingerprint):
             return False
 
-        await self.alert_handler.apply_alert_freeze_change(incident, previous_status)
+        await self.queue.delete_by_id_type_and_data(incident.uniq_id, QueueItemType.UNFREEZE_ALERT, fingerprint)
+        await self.alert_handler.apply_alert_freeze_change(incident)
         return True

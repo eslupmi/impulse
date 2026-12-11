@@ -13,4 +13,3 @@ class QueueItemType:
     UPDATE_USER = 'update_user'
     MAINTENANCE_START = 'maintenance_start'
     MAINTENANCE_END = 'maintenance_end'
-    PRESENTATION = 'presentation'
