@@ -433,6 +433,7 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
         401: {"description": _MSG_AUTHENTICATION_REQUIRED},
         404: {"description": "Incident or alert not found"},
         409: {"description": "Alert already frozen or incident closed"},
+        503: {"description": STANDBY_MODE_MESSAGE},
     })
     async def freeze_incident_alert(request: Request, uniq_id: str, fingerprint: str, body: AlertFreezeRequest):
         return await _freeze_alert(
@@ -443,6 +444,7 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
         401: {"description": _MSG_AUTHENTICATION_REQUIRED},
         404: {"description": _MSG_INCIDENT_NOT_FOUND},
         409: {"description": _MSG_ALERT_NOT_FROZEN},
+        503: {"description": STANDBY_MODE_MESSAGE},
     })
     async def unfreeze_incident_alert(request: Request, uniq_id: str, fingerprint: str):
         return await _unfreeze_alert(request, uniq_id, fingerprint, _get_acting_user(request))

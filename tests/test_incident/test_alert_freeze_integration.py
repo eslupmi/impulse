@@ -544,11 +544,13 @@ async def test_failed_replacement_preserves_snapshot_and_queue(runtime, monkeypa
 
     with monkeypatch.context() as patch:
         patch.setattr('app.storage.os.replace', fail_replace)
+        attempt = (
+            manager.alert_freeze_handler.freeze(incident, 'a', at(100))
+            if operation == 'freeze'
+            else manager.alert_freeze_handler.unfreeze(incident, 'a')
+        )
         with pytest.raises(OSError, match='test incident replacement failed'):
-            if operation == 'freeze':
-                await manager.alert_freeze_handler.freeze(incident, 'a', at(100))
-            else:
-                await manager.alert_freeze_handler.unfreeze(incident, 'a')
+            await attempt
 
     assert incident.serialize() == previous
     assert manager.queue.items == previous_items
@@ -644,7 +646,8 @@ async def test_startup_restores_interrupted_inhibition_without_messages(runtime)
 
     target = incidents.get(target_payload)
     source = incidents.get(source_payload)
-    assert source is not None and target is not None
+    assert source is not None
+    assert target is not None
     assert target.parents == [source.uniq_id]
     assert source.childs == [target.uniq_id]
     assert source.status == 'firing'

@@ -125,6 +125,9 @@ class InhibitionManager:
             if await self._unfreeze_target_if_no_parents(incident):
                 await self._refresh_message(incident)
 
+        self._prune_stale_children()
+
+    def _prune_stale_children(self):
         for incident in self.incidents.uniq_ids.values():
             stale_childs = [
                 child_id for child_id in incident.childs

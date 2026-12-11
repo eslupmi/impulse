@@ -6,7 +6,7 @@ from app.config.config import get_config
 from app.config.environment import get_environment_config
 from app.incident.incident import Incident, IncidentConfig
 from app.logging import logger
-from app.migrator import IncidentMigrator
+from app.migrator import IncidentMigrator, incident_files
 from app.storage import S3Storage, get_storage
 from app.ui.websocket import incident_ws
 
@@ -103,32 +103,18 @@ class Incidents:
         incidents = cls([])
         migrator = IncidentMigrator()
 
-        for path, _, files in storage.walk(env_config.incidents_path):
-            for filename in files:
-                if filename.endswith('.tmp'):
-                    continue
-                file_path = os.path.join(path, filename)
-
-                file_path = cls._migrate_file_if_needed(migrator, file_path)
-
-                incident_config = IncidentConfig(
-                    application_type=application_type,
-                    application_url=application_url,
-                    application_team=application_team
-                )
-
-                incident_ = Incident.load(
-                    dump_file=file_path,
-                    incident_config=incident_config
-                )
-                if incident_.messenger_type == config.messenger.type:
-                    incident_.reconcile_alert_freeze_status()
-                    if incident_.status != 'deleted' or incident_.is_frozen:
-                        incidents.add(incident_)
-                    else:
-                        storage.remove(file_path)
-                else:
-                    logger.warning(f'Skipping incident {os.path.basename(file_path)}: messenger_type mismatch')
+        for file_path in incident_files(storage, env_config.incidents_path):
+            file_path = cls._migrate_file_if_needed(migrator, file_path)
+            incident_config = IncidentConfig(application_type, application_url, application_team)
+            incident_ = Incident.load(dump_file=file_path, incident_config=incident_config)
+            if incident_.messenger_type != config.messenger.type:
+                logger.warning(f'Skipping incident {os.path.basename(file_path)}: messenger_type mismatch')
+                continue
+            incident_.reconcile_alert_freeze_status()
+            if incident_.status != 'deleted' or incident_.is_frozen:
+                incidents.add(incident_)
+            else:
+                storage.remove(file_path)
 
         return incidents
 

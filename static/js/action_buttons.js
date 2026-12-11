@@ -243,8 +243,9 @@ function showFreezePopup(anchorBtn, freeze) {
 
 function configureFreezeToggle(button, {key, target, frozen, frozenTitle, freeze, unfreeze}) {
     const action = frozen ? "Unfreeze" : "Freeze";
+    const idleTitle = target === "alert" ? "Freeze alert" : "Freeze";
     button.classList.toggle("active", Boolean(frozen));
-    button.title = frozen ? frozenTitle : target === "alert" ? "Freeze alert" : "Freeze";
+    button.title = frozen ? frozenTitle : idleTitle;
     button.setAttribute("aria-label", `${action} ${target}`);
     if (!frozen) button.setAttribute("aria-expanded", "false");
 

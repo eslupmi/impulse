@@ -89,21 +89,21 @@ class AsyncQueueManager:
     async def handle_user_update(self, user_id: str):
         await self.user_update_handler.handle(user_id)
 
+    def _owns_runtime(self) -> bool:
+        return self.check_owned is None or self.check_owned()
+
     async def queue_handle_once(self):
-        if self.check_owned is not None and not self.check_owned():
+        if not self._owns_runtime():
             return
         async with self.mutation_lock:
-            await self._dispatch_next_item()
+            if self._owns_runtime():
+                await self._dispatch_next_item()
         await asyncio.sleep(0)
 
     async def _dispatch_next_item(self):
-        if self.check_owned is not None and not self.check_owned():
-            return
         type_, uniq_id, identifier, data = await self.queue.get_next_ready_item()
-        if not type_:
-            return
         # Ownership can change while waiting for the queue lock.
-        if self.check_owned is not None and not self.check_owned():
+        if not type_ or not self._owns_runtime():
             return
 
         try:

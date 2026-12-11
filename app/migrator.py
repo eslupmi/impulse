@@ -362,6 +362,14 @@ class IncidentMigrator:
         ) is not None
 
 
+def incident_files(storage: FileStorage | S3Storage, directory: str):
+    """Yield incident files, skipping temporary replacements left by interrupted writes."""
+    for path, _, files in storage.walk(directory):
+        for filename in files:
+            if not filename.endswith('.tmp'):
+                yield os.path.join(path, filename)
+
+
 def downgrade_incidents(target_version: str) -> None:
     env_config = get_environment_config()
     incidents_path = env_config.incidents_path
@@ -373,18 +381,12 @@ def downgrade_incidents(target_version: str) -> None:
     migrator = IncidentMigrator()
     logger.info(f'Downgrading incident files to {target_version}')
 
-    for path, _, files in storage.walk(incidents_path):
-        for filename in files:
-            if filename.endswith('.tmp'):
-                continue
-            file_path = os.path.join(path, filename)
-            with storage.open(file_path, 'r') as f:
-                content = yaml.load(f, Loader=yaml.CLoader)
-            current_version = content.get('version', 'v0.4')
+    for file_path in incident_files(storage, incidents_path):
+        with storage.open(file_path, 'r') as f:
+            content = yaml.load(f, Loader=yaml.CLoader)
+        current_version = content.get('version', 'v0.4')
 
-            if not IncidentMigrator._version_newer_than(current_version, target_version):
-                continue
-
+        if IncidentMigrator._version_newer_than(current_version, target_version):
             migrator.migrate_file(file_path, content, current_version, target_version)
 
     logger.info(f'Downgrade to {target_version} complete')
