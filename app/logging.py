@@ -1,9 +1,9 @@
 import logging
-import os
 import sys
 import warnings
 from datetime import UTC, datetime
 
+from pydantic import ValidationError
 from pythonjsonlogger import jsonlogger
 
 from app.config.environment import get_environment_config
@@ -90,10 +90,14 @@ def configure_warnings_logging():
     
     warnings.showwarning = warning_to_log
 
-# Initialize logger
+logger = create_logger('main_logger', logging.ERROR)
 try:
-    log_level = getattr(logging, get_environment_config().log_level, logging.INFO)
-except ImportError:
-    log_level = getattr(logging, os.getenv('LOG_LEVEL', 'INFO').upper(), logging.INFO)
+    log_level = get_environment_config().log_level
+except ValidationError as error:
+    logger.propagate = False
+    logger.error('Environment validation failed', extra={
+        'errors': error.errors(include_input=False, include_context=False, include_url=False),
+    })
+    raise SystemExit(1) from None
 
-logger = create_logger('main_logger', log_level)
+logger.setLevel(getattr(logging, log_level, logging.INFO))
