@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 from app.logging import logger
 from app.queue.constants import QueueItemType
+from app.queue.handlers.alert_freeze_handler import AlertFreezeHandler
 from app.queue.handlers.alert_handler import AlertHandler
 from app.queue.handlers.message_update_handler import MessageUpdateHandler
 from app.queue.handlers.status_check_handler import StatusCheckHandler
@@ -41,6 +42,9 @@ class AsyncQueueManager:
             self.queue, application, self.incidents, route_,
             self.inhibition_manager, self.maintenance_manager,
         )
+        self.alert_freeze_handler = AlertFreezeHandler(
+            self.queue, application, self.incidents, self.alert_handler,
+        )
         self.unfreeze_handler = UnfreezeHandler(
             self.queue, application, self.incidents, self.maintenance_manager,
         )
@@ -72,6 +76,9 @@ class AsyncQueueManager:
     async def handle_unfreeze(self, uniq_id: str, data: str):
         await self.unfreeze_handler.handle(uniq_id, data)
 
+    async def handle_alert_unfreeze(self, uniq_id: str, fingerprint: str):
+        await self.alert_freeze_handler.handle(uniq_id, fingerprint)
+
     async def handle_maintenance_start(self, window_id: str):
         await self.maintenance_manager.handle_window_start(window_id)
 
@@ -81,14 +88,17 @@ class AsyncQueueManager:
     async def handle_user_update(self, user_id: str):
         await self.user_update_handler.handle(user_id)
 
+    def _owns_runtime(self) -> bool:
+        return self.check_owned is None or self.check_owned()
+
     async def queue_handle_once(self):
-        if self.check_owned is not None and not self.check_owned():
+        if not self._owns_runtime():
             return
         type_, uniq_id, identifier, data = await self.queue.get_next_ready_item()
         if type_ is None:
             return
         # Ownership can change while waiting for the queue lock.
-        if self.check_owned is not None and not self.check_owned():
+        if not self._owns_runtime():
             return
 
         try:
@@ -104,6 +114,8 @@ class AsyncQueueManager:
                 await self.handle_alert(data)
             elif type_ == QueueItemType.UNFREEZE:
                 await self.handle_unfreeze(uniq_id, data)
+            elif type_ == QueueItemType.UNFREEZE_ALERT:
+                await self.handle_alert_unfreeze(uniq_id, data)
             elif type_ == QueueItemType.MAINTENANCE_START:
                 await self.handle_maintenance_start(identifier)
             elif type_ == QueueItemType.MAINTENANCE_END:

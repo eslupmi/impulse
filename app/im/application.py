@@ -558,6 +558,16 @@ class Application:
         profile = UserProfile(id=str(user_id), exists=user.exists, username=user.username)
         return self.provider.user_url(profile, ProviderIdentity(self.public_url, self.team))
 
+    @staticmethod
+    def resolve_freeze_time(freeze_option: str | datetime, user_timezone: str | None = None) -> datetime:
+        """Turn a freeze option (tomorrow, next_monday, ...) or an explicit datetime into the freeze end."""
+        if isinstance(freeze_option, datetime):
+            return freeze_option
+        if custom_freeze := get_environment_config().dev_custom_freeze_time:
+            return datetime.now(UTC) + unix_sleep_to_timedelta(custom_freeze)
+        general = get_config().app.general
+        return calculate_freeze_time(freeze_option, general, user_timezone or general.timezone)
+
     async def apply_time_freeze(
             self, incident_: 'Incident', until: datetime, queue_: 'AsyncQueue', source: FreezeSource,
     ):
@@ -574,14 +584,7 @@ class Application:
             return False
         logger.info(log_button_pressed, extra={'uniq_id': incident_.uniq_id, 'button': 'freeze', 'user_id': user_id})
 
-        if isinstance(freeze_option, datetime):
-            freeze_time = freeze_option
-        elif custom_freeze := get_environment_config().dev_custom_freeze_time:
-            freeze_time = datetime.now(UTC) + unix_sleep_to_timedelta(custom_freeze)
-        else:
-            general = get_config().app.general
-            timezone_str = user_timezone or general.timezone
-            freeze_time = calculate_freeze_time(freeze_option, general, timezone_str)
+        freeze_time = self.resolve_freeze_time(freeze_option, user_timezone)
         if user_id and not await self.fetch_and_assign_user_name(incident_, user_id, dump=False):
             return False
         await self.apply_time_freeze(incident_, freeze_time, queue_, source=FreezeSource.TIME)

@@ -1,6 +1,9 @@
 from typing import TYPE_CHECKING
 
+from jinja2 import TemplateError
+
 from app.config.validation import InhibitRule
+from app.http_client.errors import MESSENGER_TRANSPORT_ERRORS
 from app.incident.freeze import MAINTENANCE_PARENT_SENTINEL, FreezeSource
 from app.incident.incident import remove_freeze_source
 from app.inhibition.rule import InhibitionRule
@@ -49,20 +52,34 @@ class InhibitionManager:
                 self.targets[rule_idx].discard(incident.uniq_id)
     
     async def handle_resolved(self, incident: 'Incident'):
-        if not self.rules:
-            return
+        if any(incident.uniq_id in sources for sources in self.sources.values()):
+            await self._cleanup_source(incident)
 
-        for rule_idx in range(len(self.rules)):
-            if incident.uniq_id in self.sources[rule_idx]:
-                await self._cleanup_source(incident)
-    
     async def process_incident(self, incident: 'Incident'):
-        if not self.rules:
-            return
-        
+        changed_targets: dict[str, Incident] = {}
+        refresh_source = False
         for rule_idx, rule in enumerate(self.rules):
-            await self._process_incident_for_rule(incident, rule_idx, rule)
-    
+            if rule.is_target(incident):
+                self.targets[rule_idx].add(incident.uniq_id)
+                targets = await self._freeze_matching_targets(
+                    incident, self.sources[rule_idx], rule, incident_is_target=True,
+                )
+                changed_targets.update((target.uniq_id, target) for target in targets)
+            if rule.is_source(incident):
+                self.sources[rule_idx].add(incident.uniq_id)
+                targets = await self._freeze_matching_targets(
+                    incident, self.targets[rule_idx], rule, incident_is_target=False,
+                )
+                changed_targets.update((target.uniq_id, target) for target in targets)
+                if targets and self.application.provider.descriptor.refresh_inhibition_source:
+                    refresh_source = True
+
+        for target in changed_targets.values():
+            if target.ts:
+                await self._refresh_message(target)
+        if refresh_source and incident.uniq_id not in changed_targets:
+            await self._refresh_message(incident)
+
     def reload_rules(self, rules: list[InhibitRule]):
         logger.info("Reloading inhibition rules")
         self._init_rules(rules)
@@ -119,8 +136,12 @@ class InhibitionManager:
                     extra={'uuid': incident.uuid, 'parent': parent_id},
                 )
 
-            await self._unfreeze_target_if_no_parents(incident)
+            if await self._unfreeze_target_if_no_parents(incident):
+                await self.application.update_incident_message(incident)
 
+        self._prune_missing_children()
+
+    def _prune_missing_children(self):
         for incident in self.incidents.uniq_ids.values():
             stale_childs = [
                 child_id for child_id in incident.childs
@@ -157,9 +178,8 @@ class InhibitionManager:
     ### PRIVATE METHODS ###
 
     async def _cleanup_source(self, source: 'Incident'):
-        children_to_process = list(source.childs)
-        
-        for child_uniq_id in children_to_process:
+        changed_targets = []
+        for child_uniq_id in source.childs.copy():
             target = self.incidents.uniq_ids.get(child_uniq_id)
             if not target:
                 continue
@@ -172,9 +192,12 @@ class InhibitionManager:
             if child_uniq_id in source.childs:
                 source.childs.remove(child_uniq_id)
             
-            await self._unfreeze_target_if_no_parents(target)
-        
+            if await self._unfreeze_target_if_no_parents(target):
+                changed_targets.append(target)
+
         source.dump()
+        for target in changed_targets:
+            await self._refresh_message(target)
 
     async def _freeze_matching_targets(
         self,
@@ -182,8 +205,8 @@ class InhibitionManager:
         candidates: set[str],
         rule: InhibitionRule,
         incident_is_target: bool
-    ):
-        done = False
+    ) -> list['Incident']:
+        changed_targets = []
         for candidate_uniq_id in candidates:
             if candidate_uniq_id == incident.uniq_id:
                 continue
@@ -198,8 +221,8 @@ class InhibitionManager:
                 source, target = incident, candidate
 
             if rule.equal_labels_match(source, target) and source.status != 'resolved' and await self._freeze_target(source, target):
-                done = True
-        return done
+                changed_targets.append(target)
+        return changed_targets
     
     async def _freeze_target(self, source: 'Incident', target: 'Incident'):
         if source.uniq_id in target.parents:
@@ -216,8 +239,6 @@ class InhibitionManager:
         
         logger.info("Target frozen by inhibition",
                    extra={'source_uniq_id': source.uniq_id, 'target_uniq_id': target.uniq_id})
-        if target.ts != '':
-            await self.application.update_incident_message(target)
         return True
 
     def _init_rules(self, rules: list[InhibitRule]):
@@ -232,30 +253,16 @@ class InhibitionManager:
         self.sources: dict[int, set[str]] = {i: set() for i in range(len(self.rules))}
         self.targets: dict[int, set[str]] = {i: set() for i in range(len(self.rules))}
 
-    async def _process_incident_for_rule(self, incident: 'Incident', rule_idx: int, rule: InhibitionRule):
-        if rule.is_target(incident):
-            self.targets[rule_idx].add(incident.uniq_id)
-            await self._freeze_matching_targets(
-                incident, self.sources[rule_idx], rule, incident_is_target=True
-            )
-        if rule.is_source(incident):
-            self.sources[rule_idx].add(incident.uniq_id)
-            done = await self._freeze_matching_targets(
-                incident, self.targets[rule_idx], rule, incident_is_target=False
-            )
-            if done and self.application.provider.descriptor.refresh_inhibition_source:
-                await self.application.update_incident_message(incident)
-
     def _is_active_inhibition_parent(self, parent_uniq_id: str) -> bool:
         parent = self.incidents.uniq_ids.get(parent_uniq_id)
         return parent is not None and parent.status not in _INACTIVE_INHIBITION_STATUSES
 
-    async def _unfreeze_target_if_no_parents(self, target: 'Incident'):
+    async def _unfreeze_target_if_no_parents(self, target: 'Incident') -> bool:
         remaining_inhibition_parents = [
             parent for parent in target.parents if parent != MAINTENANCE_PARENT_SENTINEL
         ]
         if remaining_inhibition_parents:
-            return
+            return False
 
         if MAINTENANCE_PARENT_SENTINEL in target.parents:
             logger.info(
@@ -264,10 +271,17 @@ class InhibitionManager:
             )
             if self.maintenance_manager is not None:
                 await self.maintenance_manager.reconcile_incident(target, update_message=False)
-            await self.application.update_incident_message(target)
-            return
+            return True
 
         if not target.is_frozen:
             logger.info("Target has no more parents - releasing inhibition", extra={'uniq_id': target.uniq_id})
             await remove_freeze_source(target, self.queue, source=FreezeSource.PARENT)
-            await self.application.update_incident_message(target)
+            return True
+        return False
+
+    async def _refresh_message(self, incident: 'Incident'):
+        try:
+            await self.application.update_incident_message(incident)
+        except MESSENGER_TRANSPORT_ERRORS + (RuntimeError, TemplateError) as error:
+            logger.warning("Failed to update inhibition message",
+                           extra={'uniq_id': incident.uniq_id, 'error': str(error)})

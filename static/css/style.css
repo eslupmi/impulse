@@ -1177,10 +1177,10 @@ strong {
 
 /* Freeze popup */
 .freeze-popup {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    margin-top: 4px;
+    position: fixed;
+    box-sizing: border-box;
+    max-height: calc(100vh - 8px);
+    overflow-y: auto;
     z-index: 1000;
     background: var(--popup-bg);
     border: 1px solid var(--border-secondary);
@@ -1191,13 +1191,19 @@ strong {
 }
 
 .freeze-popup-option {
+    display: block;
+    width: 100%;
     padding: 6px 12px;
+    background: transparent;
+    border: 0;
+    font-family: inherit;
     font-size: 13px;
     color: var(--fg-primary);
     cursor: pointer;
     white-space: nowrap;
 }
 
-.freeze-popup-option:hover {
+.freeze-popup-option:hover,
+.freeze-popup-option:focus-visible {
     color: var(--hover-fg);
 }

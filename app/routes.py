@@ -14,7 +14,12 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from app.api.models import AssignmentRequest, FreezeRequest
+from app.api.models import (
+    FREEZE_OPTIONS,
+    AlertFreezeRequest,
+    AssignmentRequest,
+    FreezeRequest,
+)
 from app.api.router import create_api_router
 from app.config.config import get_config, reload_config
 from app.edition import EDITION
@@ -35,6 +40,8 @@ from impulse_messenger_api import InteractionRequest
 
 _MSG_INCIDENT_NOT_FOUND = "Incident not found"
 _MSG_INCIDENT_FROZEN = "Incident is frozen"
+_MSG_ALERT_NOT_FOUND = "Alert not found"
+_MSG_ALERT_NOT_FROZEN = "Alert is not frozen"
 _MSG_UNIQ_ID_REQUIRED = "uniq_id is required"
 _MSG_AUTHENTICATION_REQUIRED = "Authentication required"
 _MSG_ID_REQUIRED = "id is required"
@@ -343,9 +350,8 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
         if not uniq_id or not freeze_option:
             raise HTTPException(status_code=400, detail="uniq_id and freeze_option are required")
 
-        valid_options = ("tomorrow", "next_monday", "month", "6months")
-        if freeze_option not in valid_options:
-            raise HTTPException(status_code=400, detail=f"freeze_option must be one of {valid_options}")
+        if freeze_option not in FREEZE_OPTIONS:
+            raise HTTPException(status_code=400, detail=f"freeze_option must be one of {FREEZE_OPTIONS}")
 
         return await _freeze(request, uniq_id, freeze_option, acting_user)
 
@@ -389,6 +395,51 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
     })
     async def unfreeze_incident(request: Request, uniq_id: str):
         return await _unfreeze(request, uniq_id, _get_acting_user(request))
+
+    def _get_alert_freeze_handler(request: Request):
+        return request.app.state.queue_manager.alert_freeze_handler
+
+    async def _freeze_alert(request, uniq_id, fingerprint, freeze_option, acting_user):
+        incident = _get_incident(request, uniq_id)
+        if incident.get_alert(fingerprint) is None:
+            raise HTTPException(status_code=404, detail=_MSG_ALERT_NOT_FOUND)
+        if incident.status not in incident.ALERT_FREEZE_STATUSES:
+            raise HTTPException(status_code=409, detail="Cannot freeze an alert of a closed incident")
+        if incident.get_frozen_alert(fingerprint) is not None:
+            raise HTTPException(status_code=409, detail="Alert is already frozen")
+
+        _log_ui_action("alert freeze", incident, acting_user, fingerprint=fingerprint, freeze_option=freeze_option)
+        until = request.app.state.messenger.resolve_freeze_time(freeze_option, acting_user.get("timezone"))
+        frozen_by = acting_user.get("full_name") or acting_user.get("username") or ""
+        await _get_alert_freeze_handler(request).freeze(incident, fingerprint, until, frozen_by)
+        return {"success": True}
+
+    async def _unfreeze_alert(request, uniq_id, fingerprint, acting_user):
+        incident = _get_incident(request, uniq_id)
+        if incident.get_frozen_alert(fingerprint) is None:
+            raise HTTPException(status_code=409, detail=_MSG_ALERT_NOT_FROZEN)
+
+        _log_ui_action("alert unfreeze", incident, acting_user, fingerprint=fingerprint)
+        await _get_alert_freeze_handler(request).unfreeze(incident, fingerprint)
+        return {"success": True}
+
+    @router.post("/api/incidents/{uniq_id}/alerts/{fingerprint}/freeze", responses={
+        401: {"description": _MSG_AUTHENTICATION_REQUIRED},
+        404: {"description": "Incident or alert not found"},
+        409: {"description": "Alert already frozen or incident closed"},
+    })
+    async def freeze_incident_alert(request: Request, uniq_id: str, fingerprint: str, body: AlertFreezeRequest):
+        return await _freeze_alert(
+            request, uniq_id, fingerprint, body.until or body.freeze_option, _get_acting_user(request),
+        )
+
+    @router.post("/api/incidents/{uniq_id}/alerts/{fingerprint}/unfreeze", responses={
+        401: {"description": _MSG_AUTHENTICATION_REQUIRED},
+        404: {"description": _MSG_INCIDENT_NOT_FOUND},
+        409: {"description": _MSG_ALERT_NOT_FROZEN},
+    })
+    async def unfreeze_incident_alert(request: Request, uniq_id: str, fingerprint: str):
+        return await _unfreeze_alert(request, uniq_id, fingerprint, _get_acting_user(request))
 
     @router.post("/release", responses={
         400: {"description": _MSG_UNIQ_ID_REQUIRED},

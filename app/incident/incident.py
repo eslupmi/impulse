@@ -64,6 +64,8 @@ class Incident:
     chain_active_seconds: float = 0.0
     childs: list[str] = field(default_factory=list)  # Target incident uniq_ids that this incident inhibits
     parents: list[str] = field(default_factory=list)  # Source incident uniq_ids that inhibit this incident
+    # Alerts frozen inside the incident: {fingerprint, labels, frozen_until, frozen_by}
+    frozen_alerts: list[dict] = field(default_factory=list)
 
     # --- Runtime fields ---
     config: IncidentConfig = field(metadata=_RUNTIME)
@@ -76,6 +78,8 @@ class Incident:
         'frozen_by_maintenance',
         'is_frozen',
     )
+
+    ALERT_FREEZE_STATUSES: ClassVar[tuple[str, ...]] = ('firing', 'unknown', 'resolved')
 
     next_status: ClassVar[dict[str, str]] = {
         'firing': 'unknown',
@@ -107,6 +111,96 @@ class Incident:
     def is_frozen(self) -> bool:
         return self.frozen_until is not None or len(self.parents) > 0
 
+    @property
+    def chain_is_active(self) -> bool:
+        return self.chain_enabled and not self.is_frozen and self.status in ('firing', 'unknown')
+
+    @property
+    def needs_chain_on_refire(self) -> bool:
+        return self.status == 'resolved' and self.chain_enabled and not self.chain_steps
+
+    @property
+    def frozen_fingerprints(self) -> set[str]:
+        return {alert['fingerprint'] for alert in self.frozen_alerts}
+
+    def get_frozen_alert(self, fingerprint: str) -> dict | None:
+        return next((alert for alert in self.frozen_alerts if alert['fingerprint'] == fingerprint), None)
+
+    def get_alert(self, fingerprint: str) -> dict | None:
+        return next(
+            (alert for alert in self.payload.get('alerts', []) if alert.get('fingerprint') == fingerprint), None,
+        )
+
+    def effective_status(self, alert_state: dict) -> str:
+        """Status of the alert group with frozen alerts left out: firing only while a non-frozen alert fires."""
+        status = alert_state['status']
+        if status != 'firing' or not self.frozen_alerts:
+            return status
+        frozen = self.frozen_fingerprints
+        if any(alert.get('status') == 'firing' and alert.get('fingerprint') not in frozen
+               for alert in alert_state.get('alerts', [])):
+            return 'firing'
+        return 'resolved'
+
+    def freeze_alert(self, alert: dict, until: datetime, frozen_by: str = '', *, persist: bool = True):
+        self.frozen_alerts.append({
+            'fingerprint': alert['fingerprint'],
+            'labels': dict(alert.get('labels', {})),
+            'frozen_until': until,
+            'frozen_by': frozen_by,
+        })
+        if persist:
+            self.dump()
+        logger.info("Alert frozen", extra={'uniq_id': self.uniq_id, 'fingerprint': alert['fingerprint'],
+                                           'frozen_until': until})
+
+    def unfreeze_alert(self, fingerprint: str, *, persist: bool = True) -> bool:
+        alert = self.get_frozen_alert(fingerprint)
+        if alert is None:
+            return False
+        self.frozen_alerts.remove(alert)
+        if persist:
+            self.dump()
+        logger.info("Alert unfrozen", extra={'uniq_id': self.uniq_id, 'fingerprint': fingerprint})
+        return True
+
+    def save_alert_freeze_change(
+        self, had_frozen_alerts: bool, *, chains=None, chain_name=None, chain_active_seconds: float | None = None,
+    ):
+        """Persist the new freeze list together with its status and deadline."""
+        if self.status not in self.ALERT_FREEZE_STATUSES:
+            self.dump()
+            return
+
+        now = datetime.now(UTC)
+        new_status = self._status_after_alert_freeze(had_frozen_alerts, now)
+
+        if new_status == 'resolved':
+            self._pause_alert_chain(chain_active_seconds)
+        self._prepare_refiring_chain(new_status, chains, chain_name)
+        self._change_status(new_status, now)
+        self.dump()
+
+    def _status_after_alert_freeze(self, had_frozen_alerts: bool, now: datetime) -> str:
+        new_status = self.effective_status(self.payload)
+        if self.payload['status'] != 'firing':
+            return new_status
+
+        # Resolved and unknown incidents without a firing deadline use the timer for retention.
+        missing_firing_deadline = self.status == 'unknown' or (
+            self.status == 'resolved' and not had_frozen_alerts
+        )
+        stale = missing_firing_deadline or (self.status == 'resolved' and self.status_update_datetime <= now)
+        if stale and new_status == 'firing':
+            new_status = self.status
+
+        if new_status == 'resolved':
+            if not self.frozen_alerts:
+                self._schedule_status_change_by_timeout('resolved', now)
+            elif missing_firing_deadline:
+                self.status_update_datetime = now
+        return new_status
+
     def generate_link(self, public_url) -> str:
         from app.im.application import Application
         link = Application.get_incident_link(
@@ -132,7 +226,7 @@ class Incident:
         logger.warning("Chain not found", extra={'chain': chain_name})
         return None
 
-    def generate_chain(self, chains, chain_name=None):
+    def generate_chain(self, chains, chain_name=None, *, persist: bool = True):
         if chain_name is None:
             return
 
@@ -154,7 +248,8 @@ class Incident:
             else:
                 self.chain_put(index=index, delay=cumulative_delay, name=type_, value=value)
         self.chain_active_seconds = 0.0
-        self.dump()
+        if persist:
+            self.dump()
 
     def release(self):
         self.chain_steps = []
@@ -168,7 +263,8 @@ class Incident:
     def freeze(self, until: datetime, source: FreezeSource):
         """Freeze the incident until the specified datetime (preserves underlying status) and disable chains.
         Assignee fields are kept: a manual freeze assigns the user beforehand with the messenger name."""
-        self.accumulate_chain_time(self.updated)
+        if not self._alert_freeze_keeps_chain_paused():
+            self.accumulate_chain_time(self.updated)
         self.frozen_until = until
         self.frozen_until_source = source.value
         self.chain_enabled = False
@@ -203,7 +299,8 @@ class Incident:
 
     def freeze_by_inhibition(self):
         """Sync inhibition freeze side effects after caller records source uniq_id in parents."""
-        self.accumulate_chain_time(self.updated)
+        if not self._alert_freeze_keeps_chain_paused():
+            self.accumulate_chain_time(self.updated)
         self.dump()
         logger.info("Incident frozen by inhibition", extra={'uniq_id': self.uniq_id})
 
@@ -272,6 +369,7 @@ class Incident:
             chain_active_seconds=content.get('chain_active_seconds', 0.0),
             childs=content.get('childs', []),
             parents=content.get('parents', []),
+            frozen_alerts=content.get('frozen_alerts', []),
         )
         incident_.ts = content.get('ts')
         incident_.link = incident_.generate_link(incident_config.application_url)
@@ -316,6 +414,9 @@ class Incident:
             common_labels = {}
             common_annotations = {}
         
+        frozen_until = {alert['fingerprint']: normalize_param(alert['frozen_until']) for alert in self.frozen_alerts}
+        shared_labels = {**common_labels, **group_labels}
+        payload_fingerprints = {alert.get('fingerprint') for alert in alerts}
         display_status = 'frozen' if self.is_frozen else self.status
         hidden_values = {'_uniq_id': self.uniq_id, '_status': self.status}
         
@@ -343,8 +444,12 @@ class Incident:
                     'link': self.link,
                     'task_link': self.task_link,
                 },
+                'uniq_id': self.uniq_id,
+                'can_freeze_alerts': self.status in self.ALERT_FREEZE_STATUSES,
                 'alerts': [
                     {
+                        'fingerprint': alert.get('fingerprint', ''),
+                        'frozen_until': frozen_until.get(alert.get('fingerprint')),
                         'status': alert.get('status', ''),
                         'startsAt': alert.get('startsAt', ''),
                         'endsAt': alert.get('endsAt', ''),
@@ -353,6 +458,22 @@ class Incident:
                         'annotations': filter_dict_keys(alert.get('annotations', {}), common_annotations)
                     }
                     for alert in alerts
+                ] + [
+                    {
+                        'fingerprint': frozen['fingerprint'],
+                        'frozen_until': frozen_until[frozen['fingerprint']],
+                        'status': '',
+                        'startsAt': '',
+                        'endsAt': '',
+                        'generatorURL': '',
+                        'labels': {
+                            key: value for key, value in frozen.get('labels', {}).items()
+                            if key not in shared_labels or shared_labels[key] != value
+                        },
+                        'annotations': {},
+                    }
+                    for frozen in self.frozen_alerts
+                    if frozen['fingerprint'] not in payload_fingerprints
                 ]
             }
         }
@@ -367,21 +488,49 @@ class Incident:
     def update_status(self, status: str) -> bool:
         now = datetime.now(UTC)
         self._schedule_status_change_by_timeout(status, now)
-        if self.status != status:
-            self._set_status(status)
-            self.updated = now
-            self.dump()
-            return True
+        status_changed = self._change_status(status, now)
         self.dump()
-        return False
+        return status_changed
 
-    def update_state(self, alert_state: dict) -> tuple[bool, bool]:
-        update_status = self.update_status(alert_state['status'])
+    def update_state(
+        self, alert_state: dict, *, chains=None, chain_name=None, chain_active_seconds: float | None = None,
+    ) -> tuple[bool, bool]:
+        new_status = self.effective_status(alert_state)
+        now = datetime.now(UTC)
+        self._schedule_status_change_by_timeout(alert_state['status'], now)
+        if new_status == 'resolved' and self.status != 'resolved':
+            if self.frozen_alerts:
+                self._pause_alert_chain(chain_active_seconds)
+            else:
+                self.accumulate_chain_time(self.updated)
         state_updated = self.payload != alert_state
         if state_updated:
             self.payload = alert_state
-            self.dump()
-        return update_status, state_updated
+        self._prepare_refiring_chain(new_status, chains, chain_name)
+        status_updated = self._change_status(new_status, now)
+        self.dump()
+        return status_updated, state_updated
+
+    def _alert_freeze_keeps_chain_paused(self) -> bool:
+        return self.status == 'resolved' and (bool(self.frozen_alerts) or self.payload.get('status') == 'firing')
+
+    def _pause_alert_chain(self, chain_active_seconds: float | None):
+        if self.chain_is_active:
+            if chain_active_seconds is None:
+                self.accumulate_chain_time(self.updated)
+            else:
+                self.chain_active_seconds = chain_active_seconds
+
+    def _prepare_refiring_chain(self, new_status: str, chains, chain_name):
+        if new_status == 'firing' and self.needs_chain_on_refire:
+            self.generate_chain(chains, chain_name, persist=False)
+
+    def _change_status(self, status: str, now: datetime) -> bool:
+        if self.status == status:
+            return False
+        self._set_status(status)
+        self.updated = now
+        return True
 
     def is_new_firing_alerts_added(self, alert_state: dict) -> bool:
         old_alerts_labels = self._get_firing_alerts_labels(self.payload)
