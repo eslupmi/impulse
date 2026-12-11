@@ -198,6 +198,44 @@ async def test_alert_freeze_during_inhibition_counts_active_time_once(runtime):
 
 
 @pytest.mark.asyncio
+async def test_inhibition_resume_preserves_public_updated_and_schedule_after_restart(runtime):
+    manager, clock, _ = runtime
+    target = await webhook(manager, clock, 0, alert_payload('Target', 'warning', 'target'))
+    original_updated = target.updated
+    source_payload = alert_payload('Source', 'critical', 'source')
+    await webhook(manager, clock, 10, source_payload)
+    resolved_source = deepcopy(source_payload)
+    resolved_source['status'] = resolved_source['alerts'][0]['status'] = 'resolved'
+    await webhook(manager, clock, 20, resolved_source)
+
+    assert not target.is_frozen
+    assert target.updated == original_updated
+    assert [item.datetime for item in schedule(manager, target, QueueItemType.CHAIN_STEP)] == [at(70)]
+
+    clock.current = at(25)
+    stored = Incident.load(target.get_current_filename(), target.config)
+    assert stored.updated == original_updated
+    queue = await AsyncQueue.recreate_queue(Incidents([stored]))
+    assert [(item.identifier, item.datetime) for item in queue.items if item.type == QueueItemType.CHAIN_STEP] == [
+        (1, at(70)),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_ordinary_restart_keeps_existing_relative_chain_schedule(runtime):
+    manager, clock, _ = runtime
+    incident = await webhook(manager, clock, 0, alert_payload('Target', 'warning', 'a'))
+    assert [item.datetime for item in schedule(manager, incident, QueueItemType.CHAIN_STEP)] == [at(60)]
+
+    clock.current = at(100)
+    stored = Incident.load(incident.get_current_filename(), incident.config)
+    queue = await AsyncQueue.recreate_queue(Incidents([stored]))
+    assert [(item.identifier, item.datetime) for item in queue.items if item.type == QueueItemType.CHAIN_STEP] == [
+        (1, at(160)),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_freezing_inhibition_source_releases_target_and_refiring_reapplies(runtime):
     manager, clock, _ = runtime
     target = await webhook(manager, clock, 0, alert_payload('Target', 'warning', 'target'))
@@ -354,40 +392,51 @@ async def test_http_freeze_and_refiring_webhook_preserve_inhibition_links(runtim
     manager.application.update_incident_message.side_effect = refresh
     clock.current = at(20)
     async with AsyncClient(transport=ASGITransport(app=api_app(manager)), base_url='http://test') as client:
-        freeze = asyncio.create_task(client.post(
-            f'/api/incidents/{source.uniq_id}/alerts/source/freeze',
-            json={'until': at(100).isoformat()},
-        ))
-        queued_webhook = None
+        response = await asyncio.wait_for(
+            client.post(
+                f'/api/incidents/{source.uniq_id}/alerts/source/freeze',
+                json={'until': at(100).isoformat()},
+            ),
+            timeout=1,
+        )
+        assert response.status_code == 200
+        assert source.status == 'resolved'
+        assert target_a.parents == target_b.parents == []
+        assert not first_target_refresh.is_set()
+
+        worker = asyncio.create_task(drain(manager, clock, 20))
         try:
             await asyncio.wait_for(first_target_refresh.wait(), timeout=2)
-            queued_webhook = asyncio.create_task(webhook(
-                manager, clock, 21, alert_payload('Source', 'critical', 'source', 'fresh'),
-            ))
-            # Allow the worker to run if it can while the first target's message update is awaiting I/O.
-            await asyncio.wait((queued_webhook,), timeout=0.05)
-            assert not queued_webhook.done()
+            response = await asyncio.wait_for(
+                client.post(
+                    f'/api/incidents/{target_a.uniq_id}/alerts/a/freeze',
+                    json={'until': at(90).isoformat()},
+                ),
+                timeout=1,
+            )
+            assert response.status_code == 200
+            assert target_a.get_frozen_alert('a') is not None
         finally:
             finish_refresh.set()
-            response = await freeze
-            if queued_webhook is not None:
-                await queued_webhook
+            await worker
 
-    assert response.status_code == 200
+    await webhook(manager, clock, 21, alert_payload('Source', 'critical', 'source', 'fresh'))
     assert source.status == 'firing'
     assert source.get_frozen_alert('source') is not None
     assert target_a.parents == target_b.parents == [source.uniq_id]
     assert set(source.childs) == {target_a.uniq_id, target_b.uniq_id}
 
 
+@pytest.mark.parametrize('fresh_webhook', [False, True])
 @pytest.mark.asyncio
-async def test_freeze_and_unfreeze_unknown_incident_without_fresh_data(runtime):
+async def test_freeze_and_unfreeze_unknown_incident_preserves_original_close_deadline(runtime, fresh_webhook):
     manager, clock, _ = runtime
     manager.application.chains['on-call'] = Chain('on-call', [{'wait': '10m'}, {'user': 'backup'}])
     payload = alert_payload('Target', 'warning', 'a')
     incident = await webhook(manager, clock, 0, payload)
     await drain(manager, clock, 300)
     assert incident.status == 'unknown'
+    assert incident.status_update_datetime == at(900)
 
     clock.current = at(305)
     assert await manager.alert_freeze_handler.freeze(incident, 'a', at(320))
@@ -397,14 +446,22 @@ async def test_freeze_and_unfreeze_unknown_incident_without_fresh_data(runtime):
 
     clock.current = at(310)
     assert await manager.alert_freeze_handler.unfreeze(incident, 'a')
-    assert incident.status != 'firing'
+    assert incident.status == 'resolved'
+    assert [item.datetime for item in schedule(manager, incident, QueueItemType.UPDATE_STATUS)] == [at(900)]
     assert not schedule(manager, incident, QueueItemType.CHAIN_STEP)
     assert all(call.args[1] != 'firing' for call in manager.application.update.await_args_list)
 
-    refiring = await webhook(manager, clock, 311, payload)
-    assert refiring.status == 'firing'
-    assert [item.datetime for item in schedule(manager, refiring, QueueItemType.UPDATE_STATUS)] == [at(611)]
-    assert len(schedule(manager, refiring, QueueItemType.CHAIN_STEP)) == 1
+    if fresh_webhook:
+        refiring = await webhook(manager, clock, 311, payload)
+        assert refiring is incident
+        assert refiring.status == 'firing'
+        assert [item.datetime for item in schedule(manager, refiring, QueueItemType.UPDATE_STATUS)] == [at(611)]
+        assert len(schedule(manager, refiring, QueueItemType.CHAIN_STEP)) == 1
+    else:
+        await drain(manager, clock, 899)
+        assert incident.status == 'resolved'
+        await drain(manager, clock, 900)
+        assert incident.status == 'closed'
 
 
 @pytest.mark.parametrize('restart_at', [290, 310, 330])
@@ -432,15 +489,25 @@ async def test_expiry_after_firing_timeout_and_restart_does_not_refire(runtime, 
     manager.application.update.reset_mock()
     restarted = make_manager(manager.application, incidents, queue, windows, clock.now)
 
+    if restart_at < 326:
+        await drain(restarted, clock, 320)
+        assert stored.frozen_fingerprints == {'b'}
+        assert stored.status == 'resolved'
+        assert not schedule(restarted, stored, QueueItemType.CHAIN_STEP)
+
     expiry_at = max(326, restart_at)
     await drain(restarted, clock, expiry_at)
     assert not stored.frozen_alerts
-    assert stored.status != 'firing'
+    assert stored.status == 'closed'
+    assert [item.datetime for item in schedule(restarted, stored, QueueItemType.UPDATE_STATUS)] == [
+        at(expiry_at + timedelta(days=1).total_seconds()),
+    ]
     assert not schedule(restarted, stored, QueueItemType.CHAIN_STEP)
     assert all(call.args[1] != 'firing' for call in restarted.application.update.await_args_list)
     restarted.application.notify.assert_not_awaited()
 
     refiring = await webhook(restarted, clock, expiry_at + 1, payload)
+    assert refiring is not stored
     assert refiring.status == 'firing'
     assert len(schedule(restarted, refiring, QueueItemType.CHAIN_STEP)) == 1
 
@@ -558,7 +625,7 @@ async def test_failed_replacement_preserves_snapshot_and_queue(runtime, monkeypa
 
 
 @pytest.mark.asyncio
-async def test_refired_chain_is_persisted_before_thaw_updates_queue(runtime, monkeypatch):
+async def test_refired_chain_and_expiry_are_consistent_when_thaw_is_interrupted(runtime, monkeypatch):
     manager, clock, _ = runtime
     incident = await webhook(manager, clock, 0, alert_payload('Target', 'warning', 'a'))
     clock.current = at(10)
@@ -568,7 +635,7 @@ async def test_refired_chain_is_persisted_before_thaw_updates_queue(runtime, mon
 
     clock.current = at(20)
     monkeypatch.setattr(
-        manager.queue, 'delete_by_id_type_and_data', AsyncMock(side_effect=asyncio.CancelledError),
+        type(manager.alert_handler), 'apply_alert_freeze_change', AsyncMock(side_effect=asyncio.CancelledError),
     )
     with pytest.raises(asyncio.CancelledError):
         await manager.alert_freeze_handler.unfreeze(incident, 'a')
@@ -576,10 +643,72 @@ async def test_refired_chain_is_persisted_before_thaw_updates_queue(runtime, mon
     stored = Incident.load(incident.get_current_filename(), incident.config)
     assert stored.status == 'firing'
     assert not stored.frozen_alerts
+    assert not schedule(manager, incident, QueueItemType.UNFREEZE_ALERT)
+    assert [(item.identifier, item.datetime) for item in schedule(manager, incident, QueueItemType.CHAIN_STEP)] == [
+        (0, at(20)), (1, at(80)),
+    ]
+    assert [item.datetime for item in schedule(manager, incident, QueueItemType.UPDATE_STATUS)] == [at(300)]
     queue = await AsyncQueue.recreate_queue(Incidents([stored]))
     assert [(item.identifier, item.datetime) for item in queue.items if item.type == QueueItemType.CHAIN_STEP] == [
         (0, at(20)), (1, at(80)),
     ]
+
+
+@pytest.mark.asyncio
+async def test_refiring_webhook_persists_released_chain_before_queue_sync(runtime, monkeypatch):
+    manager, clock, _ = runtime
+    payload = alert_payload('Target', 'warning', 'a')
+    incident = await webhook(manager, clock, 0, payload)
+    resolved = deepcopy(payload)
+    resolved['status'] = resolved['alerts'][0]['status'] = 'resolved'
+    await webhook(manager, clock, 10, resolved)
+    incident.release()
+    assert incident.status == 'resolved'
+    assert not incident.chain_steps
+
+    monkeypatch.setattr(
+        type(manager.alert_handler), '_sync_status', AsyncMock(side_effect=asyncio.CancelledError),
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await webhook(manager, clock, 20, payload)
+
+    stored = Incident.load(incident.get_current_filename(), incident.config)
+    assert stored.status == 'firing'
+    assert stored.firing_deadline == at(320)
+    queue = await AsyncQueue.recreate_queue(Incidents([stored]))
+    assert [(item.identifier, item.datetime) for item in queue.items if item.type == QueueItemType.CHAIN_STEP] == [
+        (0, at(20)), (1, at(80)),
+    ]
+    assert [item.datetime for item in queue.items if item.type == QueueItemType.UPDATE_STATUS] == [at(320)]
+
+
+@pytest.mark.asyncio
+async def test_failed_refiring_chain_preparation_can_retry_in_live_runtime(runtime, monkeypatch):
+    manager, clock, _ = runtime
+    payload = alert_payload('Target', 'warning', 'a')
+    incident = await webhook(manager, clock, 0, payload)
+    resolved = deepcopy(payload)
+    resolved['status'] = resolved['alerts'][0]['status'] = 'resolved'
+    await webhook(manager, clock, 10, resolved)
+    incident.release()
+    before = incident.serialize()
+    before_queue = manager.queue.items.copy()
+
+    with monkeypatch.context() as failing:
+        failing.setattr(
+            Incident, '_prepare_refiring_chain', Mock(side_effect=RuntimeError('chain preparation failed')),
+        )
+        assert await webhook(manager, clock, 20, payload) is incident
+
+    assert incident.serialize() == before
+    assert Incident.load(incident.get_current_filename(), incident.config).serialize() == before
+    assert manager.queue.items == before_queue
+
+    assert await webhook(manager, clock, 21, payload) is incident
+    assert incident.status == 'firing'
+    assert incident.chain_steps[0]['done']
+    assert [item.datetime for item in schedule(manager, incident, QueueItemType.CHAIN_STEP)] == [at(81)]
+    assert [item.datetime for item in schedule(manager, incident, QueueItemType.UPDATE_STATUS)] == [at(321)]
 
 
 @pytest.mark.parametrize('operation, recorded_deadline, expected_status', [

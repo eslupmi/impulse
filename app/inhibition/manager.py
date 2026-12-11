@@ -8,6 +8,7 @@ from app.incident.freeze import MAINTENANCE_PARENT_SENTINEL, FreezeSource
 from app.incident.incident import remove_freeze_source
 from app.inhibition.rule import InhibitionRule
 from app.logging import logger
+from app.queue.presentation import present
 
 _INACTIVE_INHIBITION_STATUSES = frozenset({'resolved', 'closed', 'deleted'})
 
@@ -123,7 +124,7 @@ class InhibitionManager:
                 )
 
             if await self._unfreeze_target_if_no_parents(incident):
-                await self._refresh_message(incident)
+                await present(self._refresh_message, incident)
 
         self._prune_stale_children()
 
@@ -191,7 +192,7 @@ class InhibitionManager:
         source.childs.clear()
         source.dump()
         for target in changed_targets:
-            await self._refresh_message(target)
+            await present(self._refresh_message, target)
 
     async def _freeze_matching_targets(
         self,
@@ -252,7 +253,7 @@ class InhibitionManager:
                 incident, self.sources[rule_idx], rule, incident_is_target=True
             ):
                 if target.ts:
-                    await self._refresh_message(target)
+                    await present(self._refresh_message, target)
         if rule.is_source(incident):
             self.sources[rule_idx].add(incident.uniq_id)
             targets = await self._freeze_matching_targets(
@@ -260,9 +261,9 @@ class InhibitionManager:
             )
             for target in targets:
                 if target.ts:
-                    await self._refresh_message(target)
+                    await present(self._refresh_message, target)
             if targets and self.application.provider.descriptor.refresh_inhibition_source:
-                await self._refresh_message(incident)
+                await present(self._refresh_message, incident)
 
     def _is_active_inhibition_parent(self, parent_uniq_id: str) -> bool:
         parent = self.incidents.uniq_ids.get(parent_uniq_id)

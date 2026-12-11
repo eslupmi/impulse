@@ -150,28 +150,36 @@ class TestIncident:
             assert result is True
 
 
-    def test_update_state_status_changed(self, sample_incident, sample_alert_payload):
+    def test_update_state_status_changed(self, sample_incident, sample_alert_payload, mock_unified_config):
         """Test updating incident state when status changes."""
         new_payload = sample_alert_payload.copy()
         new_payload['status'] = 'resolved'
 
-        with patch.object(sample_incident, 'update_status') as mock_update_status, \
-                patch.object(sample_incident, 'dump'):
-            mock_update_status.return_value = True
+        with (
+            patch('app.incident.incident.get_config', return_value=mock_unified_config),
+            patch.object(sample_incident, 'dump') as dump,
+        ):
             status_updated, state_updated = sample_incident.update_state(new_payload)
 
             assert status_updated is True
             assert state_updated is True
+            assert sample_incident.status == 'resolved'
             assert sample_incident.payload == new_payload
+            dump.assert_called_once()
 
-    def test_update_state_no_changes(self, sample_incident, sample_alert_payload):
+    def test_update_state_no_changes(self, sample_incident, sample_alert_payload, mock_unified_config):
         """Test updating incident state when nothing changes."""
-        with patch.object(sample_incident, 'update_status') as mock_update_status:
-            mock_update_status.return_value = False
+        updated = sample_incident.updated
+        with (
+            patch('app.incident.incident.get_config', return_value=mock_unified_config),
+            patch.object(sample_incident, 'dump') as dump,
+        ):
             status_updated, state_updated = sample_incident.update_state(sample_alert_payload)
 
             assert status_updated is False
             assert state_updated is False
+            assert sample_incident.updated == updated
+            dump.assert_called_once()
 
     def test_set_status(self, sample_incident):
         """Test setting status."""

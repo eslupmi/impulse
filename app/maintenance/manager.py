@@ -8,6 +8,7 @@ from app.logging import logger
 from app.maintenance.models import MaintenanceWindow
 from app.maintenance.store import MaintenanceStore
 from app.queue.constants import QueueItemType
+from app.queue.presentation import present
 from app.ui.websocket import incident_ws
 
 if TYPE_CHECKING:
@@ -116,7 +117,7 @@ class MaintenanceManager:
         return payload
 
     async def broadcast_active_maintenance(self):
-        await incident_ws.broadcast("active_maintenance", self.active_windows_payload())
+        await present(incident_ws.broadcast, "active_maintenance", self.active_windows_payload())
 
     async def schedule_window_starts(self):
         now = self._now()
@@ -159,7 +160,7 @@ class MaintenanceManager:
                 extra={"uniq_id": incident.uniq_id, "window_id": window.id, "until": coverage_end},
             )
             if incident.ts:
-                await self.application.update_incident_message(incident)
+                await present(self.application.update_incident_message, incident)
             return
 
         await self.application.apply_time_freeze(
@@ -170,7 +171,7 @@ class MaintenanceManager:
             extra={"uniq_id": incident.uniq_id, "window_id": window.id, "until": coverage_end},
         )
         if incident.ts:
-            await self.application.update_incident_message(incident)
+            await present(self.application.update_incident_message, incident)
 
     async def _schedule_maintenance_freeze(self, incident: "Incident", coverage_end: datetime):
         if incident.frozen_until_source in (None, FreezeSource.MAINTENANCE.value):
@@ -198,7 +199,7 @@ class MaintenanceManager:
         if match is None:
             await remove_freeze_source(incident, self.queue, source=FreezeSource.MAINTENANCE)
             if update_message and incident.ts:
-                await self.application.update_incident_message(incident)
+                await present(self.application.update_incident_message, incident)
             return
         window, coverage_end = match
 
@@ -211,7 +212,7 @@ class MaintenanceManager:
         )
 
         if update_message and incident.ts:
-            await self.application.update_incident_message(incident)
+            await present(self.application.update_incident_message, incident)
 
     async def reconcile_after_window_removed(self, removed_window: MaintenanceWindow):
         for uniq_id in self.incidents.uniq_ids:

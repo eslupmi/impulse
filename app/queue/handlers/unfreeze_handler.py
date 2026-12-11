@@ -5,6 +5,7 @@ from app.incident.freeze import FreezeSource
 from app.incident.incident import remove_freeze_source
 from app.logging import logger
 from app.queue.handlers.base_handler import BaseHandler
+from app.queue.presentation import present
 
 if TYPE_CHECKING:
     from app.maintenance.manager import MaintenanceManager
@@ -54,4 +55,4 @@ class UnfreezeHandler(BaseHandler):
             self.app.track_async_task(
                 asyncio.create_task(self.app.post_unfreeze_notification(incident, ui_user=None))
             )
-        await self.app.update_incident_message(incident)
+        await present(self.app.update_incident_message, incident)

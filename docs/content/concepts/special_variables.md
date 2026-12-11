@@ -8,7 +8,7 @@ IMPulse supports special variables you can use in some [impulse.yml](../config_f
 - `childs` - map of `uniq_id`s to `incident` objects this incident inhibits (see [inhibition](inhibition.md))
 - `env` - to access environment variables (see [example](../integrations/external/telegram.md))
 - `groups` - map of [messenger.groups](../config_file.md#messengergroups) (see [API](api.md) `/api/groups`)
-- `incident` - to access current incident fields (see [API](api.md) `/api/incidents`). `incident.frozen_alerts` lists [frozen alerts](incident.md#frozen-alerts) with `fingerprint`, `labels`, `frozen_until` and `frozen_by`
+- `incident` - to access current incident fields (see [API](api.md) `/api/incidents`). `incident.frozen_alerts` lists [frozen alerts](incident.md#frozen-alerts) with `fingerprint`, `labels`, `frozen_until` and `frozen_by`. `incident.updated` records the last status change, or the creation time before the first change
 - `incidents` - incidents store (`incidents.uniq_ids` is the `uniq_id` → incident map). Deprecated, use `parents` / `childs` instead
 - `parents` - map of `uniq_id`s to incident objects that inhibit this incident (see [inhibition](inhibition.md))
 - `payload` - to access the most recent alert payload (the `payload` variable refers to `incident.payload`)

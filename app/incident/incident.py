@@ -62,6 +62,8 @@ class Incident:
     frozen_until: datetime | None = field(default=None)
     frozen_until_source: str | None = field(default=None)
     chain_active_seconds: float = 0.0
+    # A chain can resume without changing the public status timestamp.
+    chain_active_since: datetime | None = field(default=None)
     childs: list[str] = field(default_factory=list)  # Target incident uniq_ids that this incident inhibits
     parents: list[str] = field(default_factory=list)  # Source incident uniq_ids that inhibit this incident
     # Alerts frozen inside the incident: {fingerprint, labels, frozen_until, frozen_by}
@@ -173,19 +175,24 @@ class Incident:
         return effective
 
     def _save_alert_freezes(self, frozen_alerts: list[dict], chains=None, chain_name=None):
-        previous = self.frozen_alerts, self.status, self.updated, self.chain_active_seconds, self.chain_steps
+        previous = (
+            self.frozen_alerts, self.status, self.updated,
+            self.chain_active_seconds, self.chain_active_since, self.chain_steps,
+        )
         previous_status = self.status
         self.frozen_alerts = frozen_alerts
         now = datetime.now(UTC)
         try:
-            self._change_status(self._alert_freeze_status(now), now)
-            if (chain_name is not None and previous_status == 'resolved' and self.status == 'firing'
-                    and self.chain_enabled and not self.chain_steps):
-                self.chain_steps = []
-                self.generate_chain(chains, chain_name, persist=False)
+            changed = self._change_status(self._alert_freeze_status(now), now)
+            self._prepare_refiring_chain(previous_status, chains, chain_name)
+            if changed and self.chain_is_active:
+                self.chain_active_since = now
             self.dump(strict=True)
         except Exception:
-            self.frozen_alerts, self.status, self.updated, self.chain_active_seconds, self.chain_steps = previous
+            (
+                self.frozen_alerts, self.status, self.updated,
+                self.chain_active_seconds, self.chain_active_since, self.chain_steps,
+            ) = previous
             raise
 
     def reconcile_alert_freeze_status(self):
@@ -250,6 +257,7 @@ class Incident:
     def release(self):
         self.chain_steps = []
         self.chain_active_seconds = 0.0
+        self.chain_active_since = None
         self.assigned_user_id = ""
         self.assigned_user = ""
         self.assigned_fullname = ""
@@ -313,11 +321,12 @@ class Incident:
 
     def _resume_chain(self, was_frozen: bool):
         if was_frozen and self.chain_is_active:
-            self.updated = datetime.now(UTC)
+            self.chain_active_since = datetime.now(UTC)
 
     def elapsed_chain_time(self, now: datetime) -> float:
         if self.chain_is_active:
-            return self.chain_active_seconds + max(0, (now - self.updated).total_seconds())
+            since = self.chain_active_since or self.updated
+            return self.chain_active_seconds + max(0, (now - since).total_seconds())
         return self.chain_active_seconds
 
     def accumulate_chain_time(self, now: datetime | None = None):
@@ -371,6 +380,7 @@ class Incident:
             frozen_until=content.get('frozen_until', None),
             frozen_until_source=content.get('frozen_until_source', None),
             chain_active_seconds=content.get('chain_active_seconds', 0.0),
+            chain_active_since=content.get('chain_active_since'),
             childs=content.get('childs', []),
             parents=content.get('parents', []),
             frozen_alerts=content.get('frozen_alerts', []),
@@ -492,20 +502,43 @@ class Incident:
 
     def update_status(self, status: str, timeout_status: str | None = None) -> bool:
         """Set the status; the next status change is scheduled by timeout_status (the status AlertManager sent)."""
+        changed = self._apply_status(status, timeout_status)
+        self.dump()
+        return changed
+
+    def _apply_status(self, status, timeout_status):
         now = datetime.now(UTC)
         self._schedule_status_change_by_timeout(timeout_status or status, now)
         if timeout_status is not None:
             self.firing_deadline = self.status_update_datetime if timeout_status == 'firing' else None
-        changed = self._change_status(status, now)
-        self.dump()
-        return changed
+        return self._change_status(status, now)
 
-    def update_state(self, alert_state: dict) -> tuple[bool, bool]:
+    def update_state(self, alert_state: dict, *, chains=None, chain_name=None) -> tuple[bool, bool]:
+        previous_status = self.status
+        previous = (
+            self.payload, previous_status, self.updated, self.closed, self.status_update_datetime, self.firing_deadline,
+            self.chain_active_seconds, self.chain_active_since, self.chain_steps,
+        )
         state_updated = self.payload != alert_state
-        if state_updated:
-            self.payload = alert_state
-        update_status = self.update_status(self.effective_status(alert_state), timeout_status=alert_state['status'])
-        return update_status, state_updated
+        try:
+            if state_updated:
+                self.payload = alert_state
+            status_updated = self._apply_status(self.effective_status(alert_state), alert_state['status'])
+            self._prepare_refiring_chain(previous_status, chains, chain_name)
+            self.dump()
+        except Exception:
+            (
+                self.payload, self.status, self.updated, self.closed, self.status_update_datetime, self.firing_deadline,
+                self.chain_active_seconds, self.chain_active_since, self.chain_steps,
+            ) = previous
+            raise
+        return status_updated, state_updated
+
+    def _prepare_refiring_chain(self, previous_status, chains, chain_name):
+        if (chain_name is not None and previous_status == 'resolved' and self.status == 'firing'
+                and self.chain_enabled and not self.chain_steps):
+            self.chain_steps = []
+            self.generate_chain(chains, chain_name, persist=False)
 
     def _change_status(self, status: str, now: datetime) -> bool:
         if self.status == status:
@@ -513,6 +546,7 @@ class Incident:
         self.accumulate_chain_time(now)
         self._set_status(status)
         self.updated = now
+        self.chain_active_since = None
         return True
 
     def is_new_firing_alerts_added(self, alert_state: dict) -> bool:

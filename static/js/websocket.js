@@ -2,6 +2,7 @@ import {table} from "./table.js";
 import {updateZoomIcons} from "./filters.js";
 import {getBaseUrl} from "./utils.js";
 import {SHOW_FULL_TABLE_KEY} from "./constants.js";
+import {syncAuthElements} from "./auth.js";
 
 function loadShowFullTablePreference() {
     return localStorage.getItem(SHOW_FULL_TABLE_KEY) === "true";
@@ -14,6 +15,32 @@ let showFullTable = loadShowFullTablePreference();
 const HEARTBEAT_INTERVAL = 10000;
 const HEARTBEAT_TIMEOUT = 5000;
 const RECONNECT_DELAY = 3000;
+const ROW_REFRESH_TIMEOUT = 5000;
+const incidentRefreshes = new Map();
+let nextRefreshId = 0;
+
+function sendIncidentRowRequest(uniqId, refreshId) {
+    if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({event: "request_data", uniq_id: uniqId, refresh_id: refreshId}));
+    }
+}
+
+function requestIncidentRow(uniqId) {
+    clearTimeout(incidentRefreshes.get(uniqId)?.timer);
+    const refresh = {id: ++nextRefreshId};
+    refresh.timer = setTimeout(() => {
+        refresh.timer = null;
+        syncAuthElements();
+    }, ROW_REFRESH_TIMEOUT);
+    incidentRefreshes.set(uniqId, refresh);
+    sendIncidentRowRequest(uniqId, refresh.id);
+}
+
+function getIncidentRefreshState(uniqId) {
+    const refresh = incidentRefreshes.get(uniqId);
+    if (!refresh) return null;
+    return refresh.timer === null ? "retry" : "pending";
+}
 
 // Update online status indicator
 function updateOnlineStatus(isOnline) {
@@ -135,6 +162,13 @@ function handleWebSocketMessage(message) {
         return;
     }
 
+    if (message.refresh_id !== undefined) {
+        const refresh = incidentRefreshes.get(data.uniq_id);
+        if (refresh?.id !== message.refresh_id) return;
+        clearTimeout(refresh.timer);
+        incidentRefreshes.delete(data.uniq_id);
+    }
+
     switch (eventType) {
         case "static_version":
             if (data !== document.documentElement.dataset.staticVersion) {
@@ -209,6 +243,7 @@ function setupWebSocketEvents() {
         table.initialDataLoaded = false;
         table.redraw();
         socket.send(JSON.stringify({event: "request_data", show_full_table: showFullTable}));
+        incidentRefreshes.forEach((refresh, uniqId) => sendIncidentRowRequest(uniqId, refresh.id));
     };
 
     socket.onmessage = function(event) {
@@ -267,4 +302,4 @@ function getSocket() {
     return socket;
 }
 
-export {setupWebSocketEvents, updateOnlineStatus, initHistoryToggle, getSocket};
+export {setupWebSocketEvents, updateOnlineStatus, initHistoryToggle, getSocket, requestIncidentRow, getIncidentRefreshState};

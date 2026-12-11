@@ -32,6 +32,7 @@ from app.middleware import (
     is_standby_mode,
     service_unavailable_response,
 )
+from app.queue.presentation import incident_change
 from app.resources import resource_directory
 from app.ui.static import UIStaticFiles, VersionedStaticFiles
 from app.ui.table_config import get_all_ui_config
@@ -50,7 +51,7 @@ _MSG_ID_REQUIRED = "id is required"
 async def _maintenance_save_side_effects(app, existing, saved, deleted):
     if is_standby_mode(app.state):
         return
-    async with app.state.queue_manager.mutation_lock:
+    async with incident_change(app.state.queue_manager.mutation_lock):
         if not is_standby_mode(app.state):
             await app.state.maintenance_manager.apply_save_side_effects(existing, saved, deleted)
 
@@ -244,6 +245,8 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
         _log_ui_action("assignment", incident, acting_user, target_user_id=user_id)
         assigned = await messenger.handle_ui_assignment(incident, user_id, queue, ui_user=acting_user)
         if not assigned and str(incident.assigned_user_id) != str(user_id):
+            if incident.is_frozen:
+                raise HTTPException(status_code=409, detail=_MSG_INCIDENT_FROZEN)
             raise HTTPException(status_code=502, detail="Could not resolve the assignment user")
         return {"success": assigned}
 
@@ -333,6 +336,8 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
             user_timezone=acting_user.get("timezone"), ui_user=acting_user,
         )
         if not frozen:
+            if incident.is_frozen:
+                raise HTTPException(status_code=409, detail="Incident is already frozen")
             raise HTTPException(status_code=502, detail="Could not freeze the incident")
         return {"success": True}
 
@@ -400,7 +405,7 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
 
     async def _freeze_alert(request, uniq_id, fingerprint, freeze_option, acting_user):
         manager = request.app.state.queue_manager
-        async with manager.mutation_lock:
+        async with incident_change(manager.mutation_lock, manager.queue):
             if is_standby_mode(request.app.state):
                 raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
             incident = _get_incident(request, uniq_id)
@@ -419,7 +424,7 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
 
     async def _unfreeze_alert(request, uniq_id, fingerprint, acting_user):
         manager = request.app.state.queue_manager
-        async with manager.mutation_lock:
+        async with incident_change(manager.mutation_lock, manager.queue):
             if is_standby_mode(request.app.state):
                 raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
             incident = _get_incident(request, uniq_id)
@@ -531,8 +536,10 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
                     event_type = message.get("event")
 
                     if event_type == "request_data":
-                        show_full_table = message.get("show_full_table", False)
-                        await incident_ws.handle_request_data(websocket, websocket.app.state.incidents, show_full_table)
+                        await incident_ws.handle_request_data(
+                            websocket, websocket.app.state.incidents, message.get("show_full_table", False),
+                            uniq_id=message.get("uniq_id"), refresh_id=message.get("refresh_id"),
+                        )
                     elif event_type == "ping":
                         await incident_ws.handle_ping(websocket)
                     elif event_type == "request_ui_chains":

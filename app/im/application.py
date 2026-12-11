@@ -157,6 +157,8 @@ class Application:
         user = users.get_user_by_id(user_id)
         if not (user and user.exists):
             user = await self._assign_from_api(user_id)
+            if user is not None and incident.is_frozen:
+                return False
         if user is None:
             return False
         incident.assigned_user_id = user_id

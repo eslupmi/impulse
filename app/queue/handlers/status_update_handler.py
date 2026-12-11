@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from app.logging import logger
 from app.queue.constants import QueueItemType
 from app.queue.handlers.base_handler import BaseHandler
+from app.queue.presentation import present
 
 
 class StatusUpdateHandler(BaseHandler):
@@ -42,7 +43,8 @@ class StatusUpdateHandler(BaseHandler):
             await self.inhibition_manager.handle_closed(incident)
 
         if incident.status != 'deleted':
-            await self.app.update(
+            await present(
+                self.app.update,
                 incident, incident.status, incident.payload,
                 status_updated,
                 previous_payload=previous_payload,

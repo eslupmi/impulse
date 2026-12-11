@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 
 from fastapi import WebSocket
 
@@ -29,23 +30,22 @@ class AsyncIncidentWS:
             return
 
         message = json.dumps({"event": event, "data": data})
-        disconnected = set()
+        await self._send_to_clients(lambda: message)
 
-        for websocket in self.connections:
+    async def _send_to_clients(self, make_message: Callable[[], str]):
+        for websocket in tuple(self.connections):
+            message = make_message()
             try:
                 await websocket.send_text(message)
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"Failed to send message to WebSocket: {e}")
-                disconnected.add(websocket)
-
-        # Remove disconnected clients
-        for websocket in disconnected:
-            self.connections.discard(websocket)
+                self.connections.discard(websocket)
 
     async def update_row(self, incident):
         """Send row update to all connected clients"""
-        row_data = incident.get_table_data(self._get_values())
-        await self.broadcast('update_row', row_data)
+        values = self._get_values()
+        # An earlier client may block while another update or a row refresh is sent.
+        await self._send_to_clients(lambda: json.dumps({"event": "update_row", "data": incident.get_table_data(values)}))
 
     async def add_row(self, incident):
         """Send new row to all connected clients"""
@@ -62,17 +62,23 @@ class AsyncIncidentWS:
         data = incidents.get_active_table(self._get_values())
         await self.broadcast('update_data', data)
 
-    async def handle_request_data(self, websocket: WebSocket, incidents, show_full_table: bool = False):
+    async def handle_request_data(self, websocket: WebSocket, incidents, show_full_table: bool = False,
+                                  *, uniq_id: str | None = None, refresh_id: int | None = None):
         """Handle request_data event from a specific client"""
         try:
-            if show_full_table:
-                data = incidents.get_full_table(self._get_values())
+            if isinstance(uniq_id, str) and isinstance(refresh_id, int):
+                incident = incidents.get_by_uniq_id(uniq_id)
+                if incident is None:
+                    event, data = "remove_row", {"uniq_id": uniq_id}
+                else:
+                    event, data = "update_row", incident.get_table_data(self._get_values())
+                message = {"event": event, "data": data, "refresh_id": refresh_id}
             else:
-                data = incidents.get_active_table(self._get_values())
-            message = json.dumps({"event": "update_data", "data": data})
-            await websocket.send_text(message)
+                get_table = incidents.get_full_table if show_full_table else incidents.get_active_table
+                message = {"event": "update_data", "data": get_table(self._get_values())}
+            await websocket.send_text(json.dumps(message))
         except Exception as e:  # noqa: BLE001
-            logger.error(f"Failed to send full table data: {e}")
+            logger.error(f"Failed to send table data: {e}")
 
     @staticmethod
     async def handle_ping(websocket: WebSocket):

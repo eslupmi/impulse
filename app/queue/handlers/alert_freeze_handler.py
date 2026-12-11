@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 
 from app.logging import logger
@@ -51,8 +52,9 @@ class AlertFreezeHandler(BaseHandler):
             return False
 
         previous_status = incident.status
-        incident.freeze_alert(alert, until, frozen_by)
-        await self.queue.put(until, QueueItemType.UNFREEZE_ALERT, incident.uniq_id, data=fingerprint)
+        await self.queue.change_alert_freeze(
+            incident, fingerprint, partial(incident.freeze_alert, alert, until, frozen_by), until,
+        )
         await self.alert_handler.apply_alert_freeze_change(incident, previous_status)
         return True
 
@@ -61,9 +63,9 @@ class AlertFreezeHandler(BaseHandler):
         chain_name = None
         if previous_status == 'resolved' and incident.chain_enabled and not incident.chain_steps:
             _, chain_name = self.alert_handler.route.get_route(incident.payload)
-        if not incident.unfreeze_alert(fingerprint, chains=self.app.chains, chain_name=chain_name):
+        commit = partial(incident.unfreeze_alert, fingerprint, chains=self.app.chains, chain_name=chain_name)
+        if not await self.queue.change_alert_freeze(incident, fingerprint, commit):
             return False
 
-        await self.queue.delete_by_id_type_and_data(incident.uniq_id, QueueItemType.UNFREEZE_ALERT, fingerprint)
         await self.alert_handler.apply_alert_freeze_change(incident, previous_status)
         return True
