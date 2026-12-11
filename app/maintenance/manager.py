@@ -179,6 +179,7 @@ class MaintenanceManager:
         incident.chain_enabled = False
         incident.dump()
 
+        await self.queue.delete_by_id(incident.uniq_id, delete_steps=True, delete_status=False)
         await self.queue.delete_by_id_type_and_data(
             incident.uniq_id,
             QueueItemType.UNFREEZE,

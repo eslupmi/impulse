@@ -119,7 +119,9 @@ class AsyncQueue:
                     data=incident.frozen_until_source
                 )
             elif not incident.is_frozen:
-                await queue.recreate(incident.status, uniq_id, incident.get_chain(), incident.chain_active_seconds)
+                await queue.recreate(
+                    incident.status, uniq_id, incident.get_chain(), incident.elapsed_chain_time(datetime.now(UTC)),
+                )
             for alert in incident.frozen_alerts:
                 await queue.put(alert['frozen_until'], QueueItemType.UNFREEZE_ALERT, uniq_id, data=alert['fingerprint'])
             if incident.status != 'deleted':

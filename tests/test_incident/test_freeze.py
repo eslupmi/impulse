@@ -21,10 +21,7 @@ INHIBITION_SOURCE_PARENT = "source-uniq-id"
 
 
 def _apply_inhibition_freeze(incident: Incident):
-    """Mirror production: source uniq_id in parents, then freeze_by_inhibition."""
-    if INHIBITION_SOURCE_PARENT not in incident.parents:
-        incident.parents.append(INHIBITION_SOURCE_PARENT)
-    incident.freeze_by_inhibition()
+    incident.freeze_by_inhibition(INHIBITION_SOURCE_PARENT)
 
 
 class TestIncidentFreeze:

@@ -105,6 +105,8 @@ class Incidents:
 
         for path, _, files in storage.walk(env_config.incidents_path):
             for filename in files:
+                if filename.endswith('.tmp'):
+                    continue
                 file_path = os.path.join(path, filename)
 
                 file_path = cls._migrate_file_if_needed(migrator, file_path)
@@ -120,6 +122,7 @@ class Incidents:
                     incident_config=incident_config
                 )
                 if incident_.messenger_type == config.messenger.type:
+                    incident_.reconcile_alert_freeze_status()
                     if incident_.status != 'deleted' or incident_.is_frozen:
                         incidents.add(incident_)
                     else:

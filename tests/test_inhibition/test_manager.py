@@ -107,9 +107,13 @@ class TestInhibitionManager:
                 incident.parents.remove(parent)
             _sync_is_frozen()
 
+        def freeze_by_inhibition(parent):
+            incident.parents.append(parent)
+            _sync_is_frozen()
+
         incident.remove_freeze_parent = Mock(side_effect=remove_freeze_parent)
         _sync_is_frozen()
-        incident.freeze_by_inhibition = Mock(side_effect=_sync_is_frozen)
+        incident.freeze_by_inhibition = Mock(side_effect=freeze_by_inhibition)
         incident.dump = Mock()
         return incident
 

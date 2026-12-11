@@ -1,3 +1,4 @@
+from asyncio import Lock
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -84,6 +85,7 @@ def _build_app(config, messenger, auth_manager):
     app.state.messenger = messenger
     app.state.incidents = Mock()
     app.state.is_standby = False
+    app.state.queue_manager = Mock(mutation_lock=Lock())
     app.state.maintenance_manager = Mock()
     app.state.maintenance_manager.apply_save_side_effects = AsyncMock()
     app.state.maintenance_manager.active_windows_payload = Mock(return_value=[])

@@ -50,7 +50,9 @@ _MSG_ID_REQUIRED = "id is required"
 async def _maintenance_save_side_effects(app, existing, saved, deleted):
     if is_standby_mode(app.state):
         return
-    await app.state.maintenance_manager.apply_save_side_effects(existing, saved, deleted)
+    async with app.state.queue_manager.mutation_lock:
+        if not is_standby_mode(app.state):
+            await app.state.maintenance_manager.apply_save_side_effects(existing, saved, deleted)
 
 async def _send_saved_event(websocket, event, success, detail=None, data=None):
     message = {"event": event, "success": success}
@@ -396,31 +398,35 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
     async def unfreeze_incident(request: Request, uniq_id: str):
         return await _unfreeze(request, uniq_id, _get_acting_user(request))
 
-    def _get_alert_freeze_handler(request: Request):
-        return request.app.state.queue_manager.alert_freeze_handler
-
     async def _freeze_alert(request, uniq_id, fingerprint, freeze_option, acting_user):
-        incident = _get_incident(request, uniq_id)
-        if incident.get_alert(fingerprint) is None:
-            raise HTTPException(status_code=404, detail=_MSG_ALERT_NOT_FOUND)
-        if incident.status not in incident.ALERT_FREEZE_STATUSES:
-            raise HTTPException(status_code=409, detail="Cannot freeze an alert of a closed incident")
-        if incident.get_frozen_alert(fingerprint) is not None:
-            raise HTTPException(status_code=409, detail="Alert is already frozen")
+        manager = request.app.state.queue_manager
+        async with manager.mutation_lock:
+            if is_standby_mode(request.app.state):
+                raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
+            incident = _get_incident(request, uniq_id)
+            if incident.get_alert(fingerprint) is None:
+                raise HTTPException(status_code=404, detail=_MSG_ALERT_NOT_FOUND)
+            if incident.status not in incident.ALERT_FREEZE_STATUSES:
+                raise HTTPException(status_code=409, detail="Cannot freeze an alert of a closed incident")
+            if incident.get_frozen_alert(fingerprint) is not None:
+                raise HTTPException(status_code=409, detail="Alert is already frozen")
 
-        _log_ui_action("alert freeze", incident, acting_user, fingerprint=fingerprint, freeze_option=freeze_option)
-        until = request.app.state.messenger.resolve_freeze_time(freeze_option, acting_user.get("timezone"))
-        frozen_by = acting_user.get("full_name") or acting_user.get("username") or ""
-        await _get_alert_freeze_handler(request).freeze(incident, fingerprint, until, frozen_by)
+            _log_ui_action("alert freeze", incident, acting_user, fingerprint=fingerprint, freeze_option=freeze_option)
+            until = request.app.state.messenger.resolve_freeze_time(freeze_option, acting_user.get("timezone"))
+            frozen_by = acting_user.get("full_name") or acting_user.get("username") or ""
+            await manager.alert_freeze_handler.freeze(incident, fingerprint, until, frozen_by)
         return {"success": True}
 
     async def _unfreeze_alert(request, uniq_id, fingerprint, acting_user):
-        incident = _get_incident(request, uniq_id)
-        if incident.get_frozen_alert(fingerprint) is None:
-            raise HTTPException(status_code=409, detail=_MSG_ALERT_NOT_FROZEN)
-
-        _log_ui_action("alert unfreeze", incident, acting_user, fingerprint=fingerprint)
-        await _get_alert_freeze_handler(request).unfreeze(incident, fingerprint)
+        manager = request.app.state.queue_manager
+        async with manager.mutation_lock:
+            if is_standby_mode(request.app.state):
+                raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
+            incident = _get_incident(request, uniq_id)
+            if incident.get_frozen_alert(fingerprint) is None:
+                raise HTTPException(status_code=409, detail=_MSG_ALERT_NOT_FROZEN)
+            _log_ui_action("alert unfreeze", incident, acting_user, fingerprint=fingerprint)
+            await manager.alert_freeze_handler.unfreeze(incident, fingerprint)
         return {"success": True}
 
     @router.post("/api/incidents/{uniq_id}/alerts/{fingerprint}/freeze", responses={

@@ -24,6 +24,7 @@ class AsyncQueueManager:
         self.incidents = incidents
         self.inhibition_manager = inhibition_manager
         self.maintenance_manager = maintenance_manager
+        self.mutation_lock = asyncio.Lock()
         self._init_handlers(application, webhooks, route_)
         self._running = False
         self._task = None
@@ -91,8 +92,15 @@ class AsyncQueueManager:
     async def queue_handle_once(self):
         if self.check_owned is not None and not self.check_owned():
             return
+        async with self.mutation_lock:
+            await self._dispatch_next_item()
+        await asyncio.sleep(0)
+
+    async def _dispatch_next_item(self):
+        if self.check_owned is not None and not self.check_owned():
+            return
         type_, uniq_id, identifier, data = await self.queue.get_next_ready_item()
-        if type_ is None:
+        if not type_:
             return
         # Ownership can change while waiting for the queue lock.
         if self.check_owned is not None and not self.check_owned():
@@ -121,9 +129,6 @@ class AsyncQueueManager:
                 await self.handle_user_update(identifier)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error handling queue item {type_}", extra={'error': repr(e)})
-        
-        # Always yield control after processing an item
-        await asyncio.sleep(0)
 
     def start_processing(self):
         if self._running:

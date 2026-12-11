@@ -375,6 +375,8 @@ def downgrade_incidents(target_version: str) -> None:
 
     for path, _, files in storage.walk(incidents_path):
         for filename in files:
+            if filename.endswith('.tmp'):
+                continue
             file_path = os.path.join(path, filename)
             with storage.open(file_path, 'r') as f:
                 content = yaml.load(f, Loader=yaml.CLoader)

@@ -2,6 +2,7 @@
 import builtins
 import io
 import os
+import tempfile
 from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import PurePosixPath
@@ -18,6 +19,18 @@ class FileStorage:
 
     def open(self, path, mode='r', encoding=None):
         return builtins.open(path, mode, encoding=encoding)
+
+    @contextmanager
+    def atomic_open(self, path):
+        """Write a complete replacement in the same directory before publishing it."""
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', dir=os.path.dirname(path) or '.', suffix='.tmp', delete_on_close=False,
+        ) as handle:
+            yield handle
+            handle.flush()
+            os.fsync(handle.fileno())
+            handle.close()
+            os.replace(handle.name, path)
 
     def exists(self, path):
         return os.path.exists(path)

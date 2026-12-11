@@ -1,8 +1,10 @@
-from copy import deepcopy
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from jinja2 import TemplateError
+
 from app.config.config import get_config
+from app.http_client.errors import MESSENGER_TRANSPORT_ERRORS
 from app.im.template import (
     incident_notifications_new_firing,
     incident_notifications_partial_resolved,
@@ -118,28 +120,26 @@ class AlertHandler(BaseHandler):
             return
 
         prev_status = incident_.status
-        previous_payload = deepcopy(incident_.payload)
-        self._regenerate_chain_if_needed(incident_, alert_state, prev_status)
-        await self.queue.recreate(
-            incident_.effective_status(alert_state), incident_.uniq_id, incident_.get_chain(),
-            incident_.chain_active_seconds,
-        )
-
+        previous_payload = incident_.payload
         is_new_firing_alerts_added, is_some_firing_alerts_removed = self._check_alert_changes(config, incident_, alert_state)
-        previous_firing_start_datetime = incident_.updated
         is_status_updated, is_state_updated = incident_.update_state(alert_state)
-        if is_status_updated and incident_.status == 'resolved':
-            incident_.accumulate_chain_time(previous_firing_start_datetime)
-
-        await self._handle_inhibition_state_change(incident_, prev_status)
+        if prev_status == 'resolved' and incident_.status == 'firing' and incident_.chain_enabled and not incident_.chain_steps:
+            _, chain_name = self.route.get_route(alert_state)
+            incident_.generate_chain(self.app.chains, chain_name)
+        await self._sync_status(incident_, prev_status)
 
         if is_state_updated or is_status_updated:
             await self.app.update(
                 incident_, incident_.status, alert_state, is_status_updated,
                 previous_payload=previous_payload,
             )
+            if incident_.is_frozen and incident_.frozen_alerts:
+                await self.app.update_incident_message(incident_)
 
-        should_notify = prev_status == 'firing' and incident_.status == 'firing' and not incident_.is_frozen
+        should_notify = (previous_payload['status'] == 'firing' and alert_state['status'] == 'firing'
+                         and (prev_status == 'firing' or incident_.frozen_alerts)
+                         and self.app.provider.descriptor.messaging_enabled
+                         and not incident_.is_frozen)
         if should_notify and is_new_firing_alerts_added:
             await self._notify_alert_change(
                 incident_, incident_notifications_new_firing, 'new alerts firing',
@@ -150,55 +150,36 @@ class AlertHandler(BaseHandler):
                 incident_, incident_notifications_partial_resolved, 'some alerts resolved',
                 alert_state, previous_payload,
             )
-        await self.queue.update(incident_.uniq_id, incident_.status_update_datetime, incident_.status)
 
-    async def apply_alert_freeze_change(self, incident_):
-        """Apply the status change caused by freezing or unfreezing an alert of the incident.
-
-        The status is recalculated from the stored payload, the next status change keeps its schedule."""
-        prev_status = incident_.status
-        if prev_status not in incident_.ALERT_FREEZE_STATUSES:
-            await self.app.update_incident_message(incident_)
-            return
-
-        new_status = incident_.effective_status(incident_.payload)
-        if prev_status == 'unknown' and new_status == 'firing':
-            # No fresh data from AlertManager: the incident stays unknown.
-            new_status = 'unknown'
-
-        previous_payload = deepcopy(incident_.payload)
-        previous_firing_start_datetime = incident_.updated
-        is_status_updated = incident_.set_status(new_status)
+    async def apply_alert_freeze_change(self, incident_, prev_status):
+        """Reconcile the queue and presentation after a persisted alert freeze change."""
+        await self._sync_status(incident_, prev_status)
+        is_status_updated = prev_status != incident_.status
         if is_status_updated:
-            if new_status == 'resolved':
-                incident_.accumulate_chain_time(previous_firing_start_datetime)
-                incident_.dump()
+            logger.info("Status updated", extra={'uniq_id': incident_.uniq_id, 'status': incident_.status})
+        try:
+            if is_status_updated and not incident_.is_frozen:
+                await self.app.update(
+                    incident_, incident_.status, incident_.payload, True,
+                    previous_payload=incident_.payload,
+                )
             else:
-                self._regenerate_chain_if_needed(incident_, incident_.payload, prev_status)
-            await self._handle_inhibition_state_change(incident_, prev_status)
-            logger.info("Status updated", extra={'uniq_id': incident_.uniq_id, 'status': new_status})
-
-        if not incident_.is_frozen:
-            await self.queue.recreate(
-                incident_.status, incident_.uniq_id, incident_.get_chain(), incident_.chain_active_seconds,
-            )
-        await self.queue.update(incident_.uniq_id, incident_.status_update_datetime, incident_.status)
-
-        if is_status_updated:
-            await self.app.update(
-                incident_, incident_.status, incident_.payload, is_status_updated,
-                previous_payload=previous_payload,
-            )
-        if not is_status_updated or incident_.is_frozen:
-            await self.app.update_incident_message(incident_)
+                await self.app.update_incident_message(incident_)
+        except MESSENGER_TRANSPORT_ERRORS + (RuntimeError, TemplateError) as error:
+            logger.warning("Failed to update alert freeze message",
+                           extra={'uniq_id': incident_.uniq_id, 'error': str(error)})
 
     ### PRIVATE METHODS ###
 
-    def _regenerate_chain_if_needed(self, incident_, alert_state, prev_status):
-        """Generate chain from scratch if incident chain is empty and was resolved."""
-        if prev_status == 'resolved' and incident_.chain_enabled and incident_.chain_steps == []:
-            _, chain_name = self.route.get_route(alert_state)
-            incident_.generate_chain(self.app.chains, chain_name)
+    async def _sync_status(self, incident_, prev_status):
+        await self.queue.update(incident_.uniq_id, incident_.status_update_datetime, incident_.status)
+        if incident_.chain_is_active:
+            await self.queue.recreate(
+                incident_.status, incident_.uniq_id, incident_.get_chain(),
+                incident_.elapsed_chain_time(datetime.now(UTC)),
+            )
+        if prev_status != incident_.status:
+            await self._handle_inhibition_state_change(incident_, prev_status)
 
     @staticmethod
     def _check_alert_changes(config, incident_, alert_state):

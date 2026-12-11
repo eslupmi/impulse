@@ -1,4 +1,5 @@
 """Freezing single alerts inside an incident (#737)."""
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -39,13 +40,13 @@ def _payload(*alerts):
     }
 
 
-def _incident(payload, status=None):
+def _incident(payload, status=None, *, deadline=None):
     return Incident(
         payload=payload,
         status=status or payload['status'],
         channel_id='C1',
         config=IncidentConfig('slack', 'https://slack.test', 'team'),
-        status_update_datetime=datetime.now(UTC) + timedelta(hours=1),
+        status_update_datetime=deadline or datetime.now(UTC) + timedelta(hours=1),
         assigned_user_id='',
         assigned_user='',
         assigned_fullname='',
@@ -254,9 +255,8 @@ class TestAlertFreezeHandler:
         await handler.freeze(incident, 'f1', datetime.now(UTC) + timedelta(days=1))
         assert incident.status == 'resolved'
 
-        incident.status = 'unknown'
         await handler.unfreeze(incident, 'f1')
-        assert incident.status == 'unknown'
+        assert incident.status == 'resolved'
 
     async def test_frozen_incident_gets_no_chain_steps(self, app, inhibition, maintenance):
         incident = _incident(_payload(_alert('f1')))
@@ -323,7 +323,9 @@ class TestAlertWebhooks:
 class TestClosingIsBlocked:
     @pytest.mark.parametrize('status', ['resolved', 'unknown'])
     async def test_frozen_alert_keeps_incident_open(self, app, inhibition, status):
-        incident = _incident(_payload(_alert('f1')), status=status)
+        remaining_status = 'firing' if status == 'unknown' else 'resolved'
+        payload = _payload(_alert('f1', 'resolved'), _alert('f2', remaining_status))
+        incident = _incident(payload, status=status, deadline=datetime.now(UTC))
         _freeze(incident, 'f1')
         queue = AsyncQueue()
         handler = StatusUpdateHandler(queue, app, Incidents([incident]), inhibition)
@@ -335,7 +337,7 @@ class TestClosingIsBlocked:
         assert queue.items == []
 
     async def test_firing_still_turns_unknown(self, app, inhibition):
-        incident = _incident(_payload(_alert('f1'), _alert('f2')))
+        incident = _incident(_payload(_alert('f1'), _alert('f2')), deadline=datetime.now(UTC))
         _freeze(incident, 'f1')
         handler = StatusUpdateHandler(AsyncQueue(), app, Incidents([incident]), inhibition)
 
@@ -371,7 +373,7 @@ class TestRoutes:
         fastapi_app = FastAPI()
         fastapi_app.state.messenger = messenger
         fastapi_app.state.incidents = Incidents([incident])
-        fastapi_app.state.queue_manager = Mock(alert_freeze_handler=handler)
+        fastapi_app.state.queue_manager = Mock(alert_freeze_handler=handler, mutation_lock=asyncio.Lock())
         fastapi_app.include_router(create_router(''))
         return fastapi_app, handler, messenger
 
@@ -440,4 +442,3 @@ class TestRoutes:
         assert unfrozen.status_code == 200
         handler.unfreeze.assert_awaited_once_with(incident, 'f1')
         assert missing.status_code == 404
-

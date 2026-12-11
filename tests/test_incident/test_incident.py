@@ -351,7 +351,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('builtins.open', new_callable=mock_open)
+    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
     @patch('yaml.dump')
     def test_dump(self, mock_yaml_dump, mock_file_open, mock_get_config, mock_get_env_config, sample_incident, mock_unified_config, mock_environment_config):
         """Test dumping incident to file."""
@@ -369,7 +369,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('builtins.open', new_callable=mock_open)
+    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
     @patch('yaml.dump')
     def test_dump_closed_incident(self, mock_yaml_dump, mock_file_open, mock_get_config, mock_get_env_config, sample_incident, mock_unified_config, mock_environment_config):
         """Test dumping closed incident to file with correct filename."""
@@ -676,7 +676,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('builtins.open', new_callable=mock_open)
+    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
     @patch('yaml.dump')
     @patch('asyncio.get_event_loop')
     @patch('app.incident.incident.incident_ws')
@@ -699,7 +699,7 @@ class TestIncident:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('builtins.open', new_callable=mock_open)
+    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
     @patch('yaml.dump')
     @patch('asyncio.get_event_loop', side_effect=RuntimeError("No event loop"))
     @patch('app.incident.incident.incident_ws')
@@ -842,7 +842,7 @@ class TestIncidentInhibitionFields:
 
     @patch('app.incident.incident.get_environment_config')
     @patch('app.incident.incident.get_config')
-    @patch('builtins.open', new_callable=mock_open)
+    @patch('app.storage.FileStorage.atomic_open', new_callable=mock_open)
     @patch('yaml.dump')
     def test_dump_includes_inhibition_fields(
         self, mock_yaml_dump, mock_file_open, mock_get_config, mock_get_env_config, 

@@ -110,6 +110,7 @@ class TestAlertHandler:
         mock_incident = create_mock_incident_for_handlers(
             uuid='test-uuid-123',
             status='firing',
+            payload=alert_payload,
             update_state_return=(True, True)  # Status and state updated
         )
         mock_incidents.get.return_value = mock_incident
@@ -143,6 +144,7 @@ class TestAlertHandler:
         mock_incident = Mock()
         mock_incident.uuid = 'test-uuid-123'
         mock_incident.status = 'firing'
+        mock_incident.payload = alert_payload
         mock_incident.chain_enabled = True
         mock_incident.chain_steps = []
         mock_incident.status_enabled = True

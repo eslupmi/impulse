@@ -131,7 +131,7 @@ A single alert of an incident can be frozen in the [UI](ui.md#columns) (snowflak
 - a frozen alert does not count towards the incident status: if no other alert is firing, the incident becomes **resolved** and the escalation chain stops. A non-frozen alert that starts firing turns the incident **firing** as usual
 - while an incident has a frozen alert, it is never **closed**, also from **unknown**, so new alerts of the group keep coming to the same incident
 - the freeze lasts until it expires or is removed manually, even if the alert resolves or is no longer sent by Alertmanager
-- on unfreeze, a firing alert turns the incident **firing** with the usual notifications and escalation chain. The [incident.timeouts.firing](../config_file.md#incidenttimeoutsfiring) timeout still counts from the last alert IMPulse received
+- on unfreeze, a firing alert can turn the incident **firing** while its last firing webhook is still current. The [incident.timeouts.firing](../config_file.md#incidenttimeoutsfiring) timeout starts at that webhook. Once the timeout expires, an incident resolved by alert freezes can return to **firing** when it receives a new webhook with an unfrozen firing alert
 - alerts can be frozen in **firing**, **unknown** and **resolved** incidents, including incidents frozen by inhibition or maintenance, but not in **closed** ones
 - freezing and unfreezing an alert sends no thread notifications of its own; status update notifications are sent as usual
 - default `body` templates mark frozen alerts with ❄️ (`incident.frozen_alerts` in [templates](special_variables.md))
