@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -123,9 +124,10 @@ def test_websocket_accepts_matching_origin(authenticated_client, headers):
     {"host": "impulse.example", "origin": "https://["},
 ])
 def test_websocket_rejects_mismatched_origin(authenticated_client, headers):
-    with pytest.raises(WebSocketDisconnect) as exc_info:
-        with authenticated_client.websocket_connect("/ws", headers=headers):
-            pytest.fail("WebSocket handshake was accepted")
+    handshake = authenticated_client.websocket_connect("/ws", headers=headers)
+    with ExitStack() as stack:
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            stack.enter_context(handshake)
 
     assert exc_info.value.code == 1008
 
