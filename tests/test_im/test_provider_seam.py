@@ -107,7 +107,7 @@ def incident_for(provider_id):
         channel_id=-100123 if provider_id == 'telegram' else 'C1', ts='', status='firing',
         chain_enabled=True, is_frozen=False, frozen_by_inhibition=False, frozen_by_maintenance=False,
         frozen_until=None, can_manual_unfreeze=lambda: False, task_link='', assigned_user_id='',
-        payload={}, uniq_id='incident-1', dump=Mock(), release=Mock(),
+        payload={}, uniq_id='incident-1', dump=Mock(), release=Mock(), record_event=Mock(), chain_running=False,
     )
 
 
@@ -531,7 +531,8 @@ async def test_telegram_freeze_menu_unfreezes_instead_of_opening_options(runtime
         def can_manual_unfreeze(self):
             return self.frozen_until is not None and self.frozen_until_source == 'time' and not self.parents
 
-        def unfreeze(self):
+        def unfreeze(self, user_id):
+            assert user_id == 123
             self.frozen_until = None
             self.frozen_until_source = None
             self.parents = []

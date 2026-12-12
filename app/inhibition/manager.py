@@ -209,9 +209,7 @@ class InhibitionManager:
             source.childs.append(target.uniq_id)
             source.dump()
         
-        if source.uniq_id not in target.parents:
-            target.parents.append(source.uniq_id)
-        target.freeze_by_inhibition()
+        target.freeze_by_inhibition(source.uniq_id)
         await self.queue.delete_by_id(target.uniq_id, delete_steps=True, delete_status=False)
         
         logger.info("Target frozen by inhibition",

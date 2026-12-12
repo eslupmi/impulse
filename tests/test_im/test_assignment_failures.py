@@ -83,19 +83,25 @@ async def test_assignment_before_user_initialization_preserves_escalation(action
 
 
 @pytest.mark.asyncio
-async def test_cached_assignment_returns_success_and_stops_escalation():
+async def test_cached_assignment_returns_success_and_stops_escalation(sample_incident):
     app = Application.__new__(Application)
     app.users = UserManager()
     app.users.add_user('123', ProfileUser('Alice', id_='123', exists=True, username='alice'))
     app._async_tasks = set()
     app.post_assignment_notification = AsyncMock()
     app.update_incident_message = AsyncMock()
-    incident = SimpleNamespace(uniq_id='incident-1', assigned_user_id='', chain_enabled=True, dump=Mock())
+    incident = sample_incident
+    incident.chain_enabled = True
+    incident.chain_put(0, 0, 'user', 'alice')
+    incident.dump = Mock()
     queue = SimpleNamespace(delete_by_id=AsyncMock())
 
-    assert await app.handle_ui_assignment(incident, 123, queue) is True
+    assert await app.handle_ui_assignment(incident, 123, queue, ui_user={'id': 'U2'}) is True
     await asyncio.gather(*app._async_tasks)
     assert incident.assigned_user_id == '123'
+    assert [(e['type'], e['value'], e['user']) for e in incident.history[1:]] == [
+        ('assign', '123', 'U2'), ('chain', 'stop', 'U2')
+    ]
     assert not incident.chain_enabled
     queue.delete_by_id.assert_awaited_once()
     app.post_assignment_notification.assert_awaited_once()

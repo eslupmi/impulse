@@ -295,6 +295,41 @@ class TestIncident:
         expected = [{"alert": "alert1"}, {"alert": "alert3"}]
         assert labels == expected
 
+    def test_history_survives_reload(self, sample_incident, tmp_path, mock_unified_config, monkeypatch):
+        incident = sample_incident
+        mock_unified_config.incident.timeouts['closed'] = '1d'
+        monkeypatch.setattr('app.incident.incident.get_config', lambda: mock_unified_config)
+        monkeypatch.setattr(Incident, 'get_current_filename', lambda self: str(tmp_path / 'incident.yml'))
+        incident.chain_enabled = True
+        chains = create_mock_chains_config({
+            'main': [{'wait': '1m'}, {'chain': 'nested'}, {'webhook': 'status'}],
+            'nested': [{'user': 'alice'}, {'group': 'ops'}, {'user_group': 'admins'}],
+        })
+        incident.generate_chain(chains, 'main')
+        incident.chain_update(0, True, 201)
+        incident.chain_update(1, True, 403)
+        incident.chain_update(2, True, 200)
+        incident.chain_update(3, True, 500, status='ok')
+        for status in ('firing', 'unknown', 'closed'):
+            incident.update_status(status)
+
+        loaded = Incident.load(incident.get_current_filename(), incident.config)
+        assert loaded.serialize()['history'] == incident.history
+        times = [event['datetime'] for event in loaded.history]
+        assert times == sorted(times)
+        assert all(t.tzinfo == timezone.utc for t in times)
+        assert [{k: v for k, v in event.items() if k != 'datetime'} for event in loaded.history] == [
+            {'type': 'status', 'value': 'firing'},
+            {'type': 'chain', 'value': 'start'},
+            {'type': 'chain_step', 'value': {'user': 'alice'}, 'result': 'ok'},
+            {'type': 'chain_step', 'value': {'group': 'ops'}, 'result': 'error'},
+            {'type': 'chain_step', 'value': {'user_group': 'admins'}, 'result': 'ok'},
+            {'type': 'chain_step', 'value': {'webhook': 'status'}, 'result': 'error'},
+            {'type': 'chain', 'value': 'finish'},
+            {'type': 'status', 'value': 'unknown'},
+            {'type': 'status', 'value': 'closed'},
+        ]
+
     def test_release(self, sample_incident):
         """Test releasing an incident."""
         sample_incident.chain_steps = [{"test": "data"}]
@@ -639,6 +674,7 @@ class TestIncident:
 
         incident = Incident.load('/test/incident.yml', incident_config)
 
+        assert incident.history == []
         assert incident.status == 'firing'
         assert incident.channel_id == 'C123456789'
         assert incident.payload == {'alertname': 'TestAlert', 'severity': 'critical'}

@@ -149,7 +149,7 @@ def test_task_accepts_empty_body(actions, body):
         "result": {"success": True, "task_url": "https://task/1"},
     }
     actions.messenger.task_management_integration.handle_button_press.assert_awaited_once_with(
-        actions.incident, actions.queue
+        actions.incident, actions.queue, None
     )
 
 
@@ -231,6 +231,10 @@ def test_authenticated_freeze_assigns_actor(actions):
     actions.messenger.post_freeze_notification.assert_awaited_once_with(
         actions.incident, ui_user=user
     )
+    assert client.post("/api/incidents/inc-1/unfreeze").status_code == 200
+    assert [(e["type"], e["value"], e["user"]) for e in actions.incident.history[1:]] == [
+        ("assign", "U1", "U1"), ("freeze", "manual", "U1"), ("freeze", None, "U1")
+    ]
 
 
 @pytest.mark.parametrize(
