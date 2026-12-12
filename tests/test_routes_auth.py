@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.routes import create_router
 
@@ -103,6 +104,30 @@ def authenticated_client(config, messenger):
     app = _build_app(config, messenger, _mock_auth_manager(authenticated=True))
     with patch("app.routes.get_config", return_value=config):
         yield TestClient(app, cookies={SESSION_COOKIE: "valid-session"})
+
+
+@pytest.mark.parametrize("headers", [
+    {"host": "impulse.example:8443", "origin": "https://impulse.example:8443"},
+    {"host": "backend:5000", "x-forwarded-host": "IMPULSE.EXAMPLE:443", "origin": "https://impulse.example"},
+])
+def test_websocket_accepts_matching_origin(authenticated_client, headers):
+    with authenticated_client.websocket_connect("/ws", headers=headers) as websocket:
+        assert websocket.receive_json() == {"event": "active_maintenance", "data": []}
+
+
+@pytest.mark.parametrize("headers", [
+    {"host": "impulse.example", "origin": "https://other.example"},
+    {"host": "impulse.example:8443", "origin": "https://impulse.example"},
+    {"host": "backend:5000", "x-forwarded-host": "impulse.example", "origin": "http://backend:5000"},
+    {"host": "impulse.example", "origin": "null"},
+    {"host": "impulse.example", "origin": "https://["},
+])
+def test_websocket_rejects_mismatched_origin(authenticated_client, headers):
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with authenticated_client.websocket_connect("/ws", headers=headers):
+            pytest.fail("WebSocket handshake was accepted")
+
+    assert exc_info.value.code == 1008
 
 
 class TestPrivilegedRoutesRequireAuth:

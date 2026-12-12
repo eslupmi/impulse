@@ -2,7 +2,7 @@
 
 The interface provides multi-level sorting, filtering, and data coloring capabilities. It includes a theme toggle and the ability to expand incidents to view their details and contained alerts.
 
-The interface uses WebSocket for communication on the `/ws` path. If you use a reverse proxy, don't forget to properly forward the traffic.
+The interface uses WebSocket for communication on the `/ws` path. If you use a reverse proxy, forward WebSocket traffic and preserve the public host and port in `Host` or `X-Forwarded-Host`. Configure the proxy to overwrite or strip any client-supplied `X-Forwarded-Host`.
 
 ![None](https://github.com/eslupmi/site/blob/main/static/preview-dark.png?raw=true)
 
