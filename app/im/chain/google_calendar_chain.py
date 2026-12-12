@@ -16,7 +16,7 @@ from app.im.chain.filter_steps import filter_undeclared_steps
 from app.im.chain.schedule_chain import ScheduleChain
 from app.logging import logger
 from app.tools import HTMLTextExtractor
-from impulse_messenger_api.schema import (
+from messenger_api.schema import (
     CloudChain,
     ScheduleEntry,
     ScheduleMatcherExpression,

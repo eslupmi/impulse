@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.config.environment import EnvironmentConfig
 from app.config.validation import ImpulseConfig
-from impulse_messenger_api import AuthenticationError
+from messenger_api import AuthenticationError
 from impulse_slack.authentication import SlackAuthentication
 from app.ui.authentication.factory import build_auth_manager
 from app.ui.authentication.router import create_auth_router

@@ -5,7 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, SerializeAsAny, field_validator, model_validator
 
 from app.im.chain.conditions import validate_chains
-from impulse_messenger_api import BaseApplicationConfig
+from messenger_api import BaseApplicationConfig
 
 
 class DatetimeFormat(str, Enum):

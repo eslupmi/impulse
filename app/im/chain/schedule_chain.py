@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from app.logging import logger
 from app.time import unix_sleep_to_timedelta
-from impulse_messenger_api.schema import (
+from messenger_api.schema import (
     ScheduleEntry,
     ScheduleMatcherExpression,
     SimpleChainStep,
