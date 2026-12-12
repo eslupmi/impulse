@@ -89,6 +89,7 @@ def test_freeze_until_schedules_manual_unfreeze(actions, deadline, monkeypatch):
         {"until": None},
         {"until": 123},
         {"until": "tomorrow"},
+        {"until": "2099-08-02T18:00:00Z", "freeze_option": "tomorrow"},
         {"until": "123"},
         {"until": "2099-08-02"},
         {"until": "2099-08-02T18:00:00"},
