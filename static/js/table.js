@@ -28,10 +28,20 @@ function toggleIncidentDetails(row) {
     row.normalizeHeight();
 }
 
+// Rows that fit between the column header (32px) and the footer (30px); a row is 44px.
+const TABLE_HEADER_HEIGHT = 32;
+const TABLE_FOOTER_HEIGHT = 30;
+const TABLE_ROW_HEIGHT = 44;
+
+function pageSizeForTableHeight() {
+    const available = document.getElementById("data-table").clientHeight - TABLE_HEADER_HEIGHT - TABLE_FOOTER_HEIGHT;
+    return Math.max(1, Math.floor(available / TABLE_ROW_HEIGHT));
+}
+
 const tableOptions = {
     layout: "fitColumns",
     pagination: "local",
-    paginationSize: Math.floor((document.getElementById("data-table").clientHeight - 30) / 45),
+    paginationSize: pageSizeForTableHeight(),
     paginationAddRow: "table",
     index: "uniq_id",
     responsiveLayout: "collapse",
@@ -66,6 +76,17 @@ const tableOptions = {
 
 const table = new Tabulator("#data-table", tableOptions);
 table.initialDataLoaded = false;
+// Fit the page size to the window after a resize instead of only on page load.
+let resizeTimer;
+window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+        const size = pageSizeForTableHeight();
+        if (size !== table.getPageSize()) {
+            table.setPageSize(size);
+        }
+    }, 150);
+});
 table.on("rowClick", (event, row) => {
     if (!event.target.closest(rowClickExclusions) && window.getSelection()?.isCollapsed) {
         toggleIncidentDetails(row);
