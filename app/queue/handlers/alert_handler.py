@@ -130,13 +130,14 @@ class AlertHandler(BaseHandler):
 
         await self._handle_inhibition_state_change(incident_, prev_status)
 
+        message_updated = False
         if is_state_updated or is_status_updated:
-            await self.app.update(
+            message_updated = await self.app.update(
                 incident_, alert_state['status'], alert_state, is_status_updated,
                 previous_payload=previous_payload,
             )
 
-        should_notify = prev_status == 'firing' and incident_.status == 'firing' and not incident_.is_frozen
+        should_notify = message_updated and prev_status == 'firing' and incident_.status == 'firing'
         if should_notify and is_new_firing_alerts_added:
             await self._notify_alert_change(
                 incident_, incident_notifications_new_firing, 'new alerts firing',
