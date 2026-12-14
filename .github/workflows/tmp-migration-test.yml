@@ -1,0 +1,17 @@
+name: tmp-migration-test
+
+on:
+  push:
+    branches:
+    - tmp-migration-multi-version
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    uses: eslupmi/ci-templates/.github/workflows/_migration.yml@687-migration-multi-version
+    with:
+      branch: pr-691
+      tests-ref: 687-migration-fixtures
+    secrets: inherit
