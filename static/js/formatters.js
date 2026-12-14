@@ -1,4 +1,5 @@
 import {ZOOM_IN_ICON, ZOOM_OUT_ICON, LINK_ICON} from "./constants.js";
+import {createAlertFreezeButton} from "./action_buttons.js";
 
 let columnColors = {}; // Store color mappings
 
@@ -286,6 +287,10 @@ function createHeaderBlock(headerData) {
         linkSpan.className = 'generator-link';
         linkSpan.innerHTML = LINK_ICON;
         headerDiv.appendChild(linkSpan);
+    }
+
+    if (headerData.freezeButton) {
+        headerDiv.appendChild(headerData.freezeButton);
     }
 
     return headerDiv;
@@ -601,7 +606,13 @@ function responsiveLayoutCollapseFormatter(data) {
                     status: alert.status,
                     startsAt: alert.startsAt,
                     endsAt: alert.endsAt,
-                    generatorURL: alert.generatorURL
+                    generatorURL: alert.generatorURL,
+                    freezeButton: createAlertFreezeButton({
+                        uniqId: responsiveData.uniq_id,
+                        fingerprint: alert.fingerprint,
+                        frozenUntil: alert.frozen_until,
+                        canFreeze: responsiveData.can_freeze_alerts,
+                    }),
                 },
                 {
                     highlighted: {},

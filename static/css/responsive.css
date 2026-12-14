@@ -255,6 +255,12 @@
     height: 20px;
 }
 
+.alert-header .alert-freeze-btn {
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+}
+
 .generator-link {
     color: var(--link-primary);
     text-decoration: none;
@@ -423,6 +429,20 @@
 }
 
 @media (max-width: 768px) {
+    .responsive-collapse:has(.alert-freeze-btn) {
+        flex-direction: column;
+    }
+
+    .responsive-collapse:has(.alert-freeze-btn) .simple-common-block {
+        width: auto;
+        border-right: 0;
+    }
+
+    .responsive-collapse:has(.alert-freeze-btn) .alert-info-block {
+        box-sizing: border-box;
+        max-width: 100%;
+    }
+
     #filter-wrapper {
         flex-wrap: wrap;
     }
