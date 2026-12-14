@@ -24,6 +24,10 @@ from messenger_api import GroupProfile, InteractiveProvider, InteractionRequest,
 from app.im.registry import ProviderRegistry, get_provider_registry
 from app.im.users import UserManager
 from app.incident.incidents import Incidents
+from app.inhibition.manager import InhibitionManager
+from app.queue.constants import QueueItemType
+from app.queue.handlers.status_update_handler import StatusUpdateHandler
+from app.queue.queue import AsyncQueue
 
 
 def interaction_request(payload):
@@ -172,6 +176,43 @@ async def test_registry_facade_initialization_delivery_and_cleanup(provider_id, 
         assert all(response.closed for response in transport.responses)
     await app.close()
     assert transport.closed == (provider_id != 'none')
+
+
+@pytest.mark.asyncio
+async def test_deleted_message_does_not_interrupt_status_processing(runtime, sample_incident, mock_unified_config, caplog):
+    app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.provider.http = Mock(post=AsyncMock(return_value=Response({'ok': False, 'error': 'message_not_found'})))
+    sample_incident.ts = '123.456'
+    sample_incident.dump = Mock()
+    queue = AsyncQueue()
+    handler = StatusUpdateHandler(queue, app, Incidents([sample_incident]), AsyncMock())
+
+    with patch('app.incident.incident.get_config', return_value=mock_unified_config):
+        await handler.handle(sample_incident.uniq_id)
+
+    assert sample_incident.status == 'unknown'
+    assert [item.type for item in queue.items] == [QueueItemType.STATUS_CHECK, QueueItemType.UPDATE_STATUS]
+    app.provider.http.post.assert_awaited_once()
+    warning, = [record for record in caplog.records if record.levelname == 'WARNING']
+    assert warning.uniq_id == sample_incident.uniq_id
+    assert warning.channel_id == sample_incident.channel_id
+    assert 'HTTP 200' in warning.error
+
+
+@pytest.mark.asyncio
+async def test_update_timeout_does_not_interrupt_startup_reconciliation(runtime, sample_incident):
+    app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.provider.update_incident = AsyncMock(side_effect=TimeoutError)
+    sample_incident.parents = ['missing']
+    sample_incident.dump = Mock()
+    manager = InhibitionManager([], Incidents([sample_incident]), app, AsyncQueue())
+
+    await manager.reconcile_orphans()
+
+    app.provider.update_incident.assert_awaited_once()
+    assert not sample_incident.is_frozen
 
 
 @pytest.mark.asyncio

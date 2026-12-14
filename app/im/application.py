@@ -435,28 +435,35 @@ class Application:
         self._async_tasks.add(task)
         task.add_done_callback(self._async_tasks.discard)
 
-    async def update(self, incident, incident_status, alert_state, updated_status, previous_payload=None):
+    async def update(self, incident, incident_status, alert_state, updated_status, previous_payload=None) -> bool:
+        if incident.is_frozen or not await self.update_incident_message(incident):
+            return False
+
+        if updated_status and incident_status != 'closed' and get_config().incident.notifications.status_update:
+            text_template = self.notification_template(incident_notifications_status_update[self.type])
+            text = text_template.form_notification(
+                **status_update_template_context(self, incident, alert_state, previous_payload)
+            )
+
+            header = self.notification_header(incident)
+            await self._post_notification(incident, header, text)
+        return True
+
+    async def update_incident_message(self, incident) -> bool:
         if not self.provider.descriptor.messaging_enabled:
-            return
-        if not incident.is_frozen:
-            await self.update_incident_message(incident)
-
-            config = get_config()
-            if updated_status and incident_status != 'closed' and config.incident.notifications.status_update:
-                text_template = self.notification_template(incident_notifications_status_update[self.type])
-                text = text_template.form_notification(
-                    **status_update_template_context(self, incident, alert_state, previous_payload)
-                )
-
-                header = self.notification_header(incident)
-                await self._post_notification(incident, header, text)
-
-    async def update_incident_message(self, incident):
-        if not self.provider.descriptor.messaging_enabled:
-            return
+            return False
         body, header, status_icons = self.form_body_header_status_icons(incident)
         tz_str = self._get_user_timezone_str(incident.assigned_user_id)
-        await self.provider.update_incident(self._presentation(incident, body, header, status_icons, tz_str))
+        message = self._presentation(incident, body, header, status_icons, tz_str)
+        try:
+            await self.provider.update_incident(message)
+        except MESSENGER_TRANSPORT_ERRORS + (RuntimeError,) as error:
+            logger.warning('Incident message update failed', extra={
+                'uniq_id': incident.uniq_id, 'channel_id': incident.channel_id, 'messenger': self.type,
+                'error': str(error) if isinstance(error, RuntimeError) else type(error).__name__,
+            })
+            return False
+        return True
 
     @staticmethod
     def _presentation(incident, body, header, status_icons, tz_str=None):
