@@ -1,3 +1,4 @@
+from app.http_client.errors import MESSENGER_TRANSPORT_ERRORS
 from app.im.template import chain_step_webhook, chain_template_context
 from app.logging import logger
 from app.queue.handlers.base_handler import BaseHandler
@@ -54,5 +55,10 @@ class StepHandler(BaseHandler):
             )
             await self.app._post_notification(incident, self.app.notification_header(incident), text)
         else:
-            r_code = await self.app.notify(incident, step)
+            try:
+                r_code = await self.app.notify(incident, step)
+            except MESSENGER_TRANSPORT_ERRORS:
+                incident.record_event('chain_step', {step['name']: step['value']}, result='error')
+                incident.dump()
+                raise
             incident.chain_update(identifier, done=True, result=r_code)
