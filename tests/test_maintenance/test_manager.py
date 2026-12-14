@@ -500,6 +500,7 @@ class TestActiveWindowsPayload:
         payload = manager.active_windows_payload()
 
         assert len(payload) == 1
+        assert payload[0]["id"] == active_window.id
         assert payload[0]["owner_id"] == "U123"
         assert payload[0]["owner_full_name"] == "Dmitry Tsybus"
         assert payload[0]["owner_url"] == "https://team.example/messages/@dmitry"
@@ -521,3 +522,74 @@ class TestActiveWindowsPayload:
         assert payload[0]["owner_full_name"] == "U123"
         assert "owner_url" not in payload[0]
         application.get_user_profile_url.assert_not_called()
+
+
+class TestEndWindowEarly:
+    """Ending an active window from the popup saves it with end = now."""
+
+    @staticmethod
+    def _frozen_incident(frozen_until):
+        incident = _incident()
+        incident.parents = [MAINTENANCE_PARENT_SENTINEL]
+        incident.frozen_until = frozen_until
+        incident.frozen_until_source = FreezeSource.MAINTENANCE.value
+        incident.ts = "1.2"
+        return incident
+
+    @staticmethod
+    async def _end_now(manager, store, existing, others=()):
+        ended = dict(existing, end=TEST_NOW.isoformat())
+        store.windows_list.return_value = [
+            MaintenanceWindow.from_window_dict(w) for w in (ended, *others)
+        ]
+        with patch("app.maintenance.manager.incident_ws.broadcast", AsyncMock()) as mock_broadcast:
+            await manager.apply_save_side_effects([existing, *others], [ended, *others], [])
+        return mock_broadcast
+
+    def test_ended_window_payload_drops_it(self, maintenance_setup):
+        manager, store, _, _ = maintenance_setup
+        ended = _fixed_window(TEST_NOW - timedelta(hours=1), TEST_NOW)
+        store.windows_list.return_value = [ended]
+
+        assert manager.active_windows_payload() == []
+
+    def test_needs_reconcile_when_end_moved_to_now(self, maintenance_setup):
+        manager, _, _, _ = maintenance_setup
+        existing = _window_dict("w1", TEST_NOW - timedelta(hours=1), TEST_NOW + timedelta(hours=1))
+        ended = dict(existing, end=TEST_NOW.isoformat())
+
+        assert manager.needs_reconcile_after_save([existing], [ended]) is True
+
+    @pytest.mark.asyncio
+    async def test_end_now_unfreezes_incident(self, maintenance_setup):
+        manager, store, _, queue = maintenance_setup
+        existing = _window_dict("w1", TEST_NOW - timedelta(hours=1), TEST_NOW + timedelta(hours=1))
+        incident = self._frozen_incident(TEST_NOW + timedelta(hours=1))
+        manager.incidents.uniq_ids = {incident.uniq_id: incident}
+
+        mock_broadcast = await self._end_now(manager, store, existing)
+
+        assert MAINTENANCE_PARENT_SENTINEL not in incident.parents
+        assert incident.frozen_until is None
+        assert incident.frozen_by_maintenance is False
+        mock_broadcast.assert_awaited_once_with("active_maintenance", [])
+        scheduled_ends = [
+            c.args for c in queue.put.await_args_list if c.args[1] == QueueItemType.MAINTENANCE_END
+        ]
+        assert scheduled_ends == []
+
+    @pytest.mark.asyncio
+    async def test_end_now_keeps_freeze_from_other_active_window(self, maintenance_setup):
+        manager, store, _, _ = maintenance_setup
+        existing = _window_dict("w1", TEST_NOW - timedelta(hours=1), TEST_NOW + timedelta(hours=1))
+        other = _window_dict("w2", TEST_NOW - timedelta(hours=2), TEST_NOW + timedelta(hours=3))
+        incident = self._frozen_incident(TEST_NOW + timedelta(hours=3))
+        manager.incidents.uniq_ids = {incident.uniq_id: incident}
+
+        mock_broadcast = await self._end_now(manager, store, existing, others=(other,))
+
+        assert MAINTENANCE_PARENT_SENTINEL in incident.parents
+        assert incident.frozen_until == TEST_NOW + timedelta(hours=3)
+        assert incident.frozen_until_source == FreezeSource.MAINTENANCE.value
+        payload = mock_broadcast.await_args.args[1]
+        assert [w["id"] for w in payload] == ["w2"]

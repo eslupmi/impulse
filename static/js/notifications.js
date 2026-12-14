@@ -45,6 +45,37 @@ function updateCounter(count) {
     }
 }
 
+let tooltip = null;
+
+function hideTooltip() {
+    tooltip?.remove();
+    tooltip = null;
+}
+
+function showTooltip(target, text) {
+    hideTooltip();
+    // Lives in <body>: the panel box has overflow: hidden and would clip it.
+    tooltip = document.createElement("div");
+    tooltip.className = "notification-tooltip";
+    tooltip.textContent = text;
+    document.body.appendChild(tooltip);
+    // Centered above the target, shifted to stay inside the window (buttons sit at the right edge).
+    const rect = target.getBoundingClientRect();
+    const margin = 4;
+    const width = tooltip.offsetWidth;
+    const centered = rect.left + rect.width / 2 - width / 2;
+    const left = Math.max(margin, Math.min(centered, document.documentElement.clientWidth - width - margin));
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${rect.top}px`;
+}
+
+/** Show a tooltip above the element while it is hovered. */
+export function attachTooltip(element, text) {
+    element.addEventListener("mouseenter", () => showTooltip(element, text));
+    element.addEventListener("mouseleave", hideTooltip);
+    element.addEventListener("click", hideTooltip);
+}
+
 function createMinimizeButton(className, label, onClick) {
     const button = document.createElement("button");
     button.type = "button";
@@ -91,6 +122,7 @@ function renderRow({type, key, item}) {
 }
 
 function render() {
+    hideTooltip();
     const all = allNotifications();
     const present = new Set(all.map((notification) => notification.key));
     [...hiddenKeys].forEach((key) => {
@@ -116,6 +148,7 @@ function showPanel() {
 }
 
 function hidePanel() {
+    hideTooltip();
     const panel = document.getElementById("notification-panel");
     if (!panel) return;
     panel.classList.add("hidden");
@@ -137,7 +170,7 @@ function autoOpenAllowed() {
  * Replace the notifications of one type.
  * Each item: {id, cells: () => Node[], creator?: () => Node, actions?: () => Node[]}.
  * creator goes to the right of the type in the top line; cells fill the two content columns
- * under it; actions go after them, at the right end of the card.
+ * under it; actions sit on the bottom-right corner of the card.
  */
 export function setNotifications(type, items) {
     const prevCount = allNotifications().length;
@@ -160,6 +193,8 @@ export function initNotificationPanel() {
             openPanelWithAll();
         }
     });
+
+    document.getElementById("notification-panel-list")?.addEventListener("scroll", hideTooltip);
 
     onAuthChange((authenticated) => {
         render();
