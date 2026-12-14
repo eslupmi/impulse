@@ -31,7 +31,7 @@ from app.resources import resource_directory
 from app.ui.static import UIStaticFiles, VersionedStaticFiles
 from app.ui.table_config import get_all_ui_config
 from app.ui.websocket import incident_ws
-from impulse_messenger_api import InteractionRequest
+from messenger_api import InteractionRequest
 
 _MSG_INCIDENT_NOT_FOUND = "Incident not found"
 _MSG_INCIDENT_FROZEN = "Incident is frozen"

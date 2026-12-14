@@ -20,7 +20,7 @@ from app.im.providers.none import NullApplicationConfig
 from impulse_slack.config import SlackApplicationConfig
 from app.im.application import Application
 from app.im.helpers import get_application
-from impulse_messenger_api import GroupProfile, InteractiveProvider, InteractionRequest, MessageRef, MessengerProvider, PLUGIN_API_VERSION, ProviderContext, ProviderDescriptor, ProviderIdentity, ProviderResponse, UserProfile
+from messenger_api import GroupProfile, InteractiveProvider, InteractionRequest, MessageRef, MessengerProvider, PLUGIN_API_VERSION, ProviderContext, ProviderDescriptor, ProviderIdentity, ProviderResponse, UserProfile
 from app.im.registry import ProviderRegistry, get_provider_registry
 from app.im.users import UserManager
 from app.incident.incidents import Incidents
@@ -326,7 +326,7 @@ def test_registry_rejects_missing_duplicate_and_incompatible_providers():
 
 
 def test_contract_does_not_import_core_or_external_runtime():
-    import impulse_messenger_api as api
+    import messenger_api as api
 
     paths = tuple(Path(api.__file__).parent.rglob('*.py'))
     assert paths
@@ -341,7 +341,7 @@ def test_contract_does_not_import_core_or_external_runtime():
             else:
                 continue
             for module in modules:
-                assert module.split('.')[0] in sys.stdlib_module_names | {'pydantic', 'impulse_messenger_api'}, (path, module)
+                assert module.split('.')[0] in sys.stdlib_module_names | {'pydantic', 'messenger_api'}, (path, module)
 
 
 def test_external_provider_import_boundaries_and_core_selection():

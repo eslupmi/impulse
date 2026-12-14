@@ -43,7 +43,7 @@ from app.time import (
     format_freeze_expiration,
     unix_sleep_to_timedelta,
 )
-from impulse_messenger_api import (
+from messenger_api import (
     BaseApplicationConfig,
     IncidentPresentation,
     InteractionRequest,

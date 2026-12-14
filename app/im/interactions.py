@@ -3,7 +3,7 @@ import asyncio
 from dataclasses import replace
 
 from app.logging import logger
-from impulse_messenger_api import InteractionAction
+from messenger_api import InteractionAction
 
 
 async def apply_interaction(application, interaction, incidents, queue):

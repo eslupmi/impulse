@@ -10,7 +10,7 @@ from app.im.application import Application
 from app.im.interactions import toggle_assignment
 from app.im.users import ProfileUser, UserManager
 from app.routes import create_router
-from impulse_messenger_api import ProviderDescriptor, UserProfile
+from messenger_api import ProviderDescriptor, UserProfile
 
 
 @pytest.mark.asyncio

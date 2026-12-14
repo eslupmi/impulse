@@ -14,7 +14,7 @@ from app.im.application import Application
 from app.im.users import ProfileUser, UserManager
 from app.incident.incident import Incident, IncidentConfig, remove_freeze_source
 from app.incident.freeze import FreezeSource
-from impulse_messenger_api import ProviderDescriptor
+from messenger_api import ProviderDescriptor
 from tests.utils import create_alert_payload
 
 INHIBITION_SOURCE_PARENT = "source-uniq-id"

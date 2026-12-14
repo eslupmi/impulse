@@ -14,7 +14,7 @@ from app.queue.constants import QueueItemType
 from app.queue.handlers.alert_handler import AlertHandler
 from app.queue.queue import AsyncQueue
 from app.routes import create_router
-from impulse_messenger_api import (
+from messenger_api import (
     Interaction, InteractionAction, InteractionCommand, MessageRef, ProviderDescriptor, ProviderResponse,
 )
 from tests.utils import create_alert_payload

@@ -12,7 +12,7 @@ from app.incident.freeze import FreezeSource
 from app.middleware import StandbyMiddleware
 from app.queue.constants import QueueItemType
 from app.routes import create_router
-from impulse_messenger_api import ProviderDescriptor
+from messenger_api import ProviderDescriptor
 
 
 @pytest.fixture
