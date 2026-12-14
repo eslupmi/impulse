@@ -14,7 +14,7 @@ from app.queue.constants import QueueItemType
 from app.queue.handlers.alert_handler import AlertHandler
 from app.queue.queue import AsyncQueue
 from app.routes import create_router
-from impulse_messenger_api import (
+from messenger_api import (
     Interaction, InteractionAction, InteractionCommand, MessageRef, ProviderDescriptor, ProviderResponse,
 )
 from tests.utils import create_alert_payload
@@ -27,7 +27,7 @@ from tests.utils import create_alert_payload
     (InteractionAction.TOGGLE_ASSIGNMENT, 'resolved', False, False),
     (InteractionAction.TOGGLE_ASSIGNMENT, 'firing', True, True),
 ])
-async def test_assignment_commands_preserve_explicit_intent(action, status, chain_enabled, assigns):
+async def test_assignment_commands_preserve_explicit_intent(action, status, chain_enabled, assigns, sample_incident):
     app = Application.__new__(Application)
     app.provider = SimpleNamespace(descriptor=ProviderDescriptor('test'), respond_to_interaction=Mock(return_value=ProviderResponse()))
     app.users = UserManager()
@@ -38,19 +38,26 @@ async def test_assignment_commands_preserve_explicit_intent(action, status, chai
     app.post_unassignment_notification = AsyncMock()
     app.form_body_header_status_icons = Mock(return_value=('', '', ''))
     app._presentation = Mock()
-    incident = SimpleNamespace(uniq_id='incident-1', channel_id='C1', status=status, chain_enabled=chain_enabled,
-                               assigned_user_id='456', is_frozen=False, dump=Mock(), release=Mock())
+    incident = sample_incident
+    incident.channel_id = 'C1'
+    incident.status = status
+    incident.chain_enabled = chain_enabled
+    incident.assigned_user_id = '456'
+    incident.chain_put(0, 0, 'user', 'alice')
+    incident.dump = Mock()
     queue = SimpleNamespace(delete_by_id=AsyncMock())
     interaction = Interaction(MessageRef('C1', 'thread-1'), 123, (InteractionCommand(action),))
 
     await apply_interaction(app, interaction, Mock(get_by_ts=Mock(return_value=incident)), queue)
     await asyncio.gather(*app._async_tasks)
-    assert incident.release.called is not assigns
+    events = [(e['type'], e['value'], e['user']) for e in incident.history[1:]]
     if assigns:
         assert incident.assigned_user_id == 123
         assert not incident.chain_enabled
+        assert events == [('assign', 123, 123)] + ([('chain', 'stop', 123)] if chain_enabled else [])
         app.post_assignment_notification.assert_awaited_once_with(incident)
     else:
+        assert events == [('assign', None, 123), ('chain', 'reset', 123)]
         app.post_unassignment_notification.assert_awaited_once_with(incident)
     queue.delete_by_id.assert_awaited_once()
 

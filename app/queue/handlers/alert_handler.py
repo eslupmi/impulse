@@ -139,19 +139,19 @@ class AlertHandler(BaseHandler):
         if self._status_is_current(incident_, status, updated):
             await self._schedule_active_chain(incident_, scheduled_from)
 
+        message_updated = False
         if is_state_updated or is_status_updated:
             notify_status = is_status_updated and self._status_is_current(incident_, status, updated)
-            await self.app.update(
+            message_updated = await self.app.update(
                 incident_, incident_.status, alert_state, notify_status,
                 previous_payload=previous_payload,
             )
 
         should_notify = (
-            (is_new_firing_alerts_added or is_some_firing_alerts_removed)
+            message_updated
+            and (is_new_firing_alerts_added or is_some_firing_alerts_removed)
             and previous_payload.get('status') == alert_state['status'] == 'firing'
             and (prev_status == incident_.status == 'firing' or prev_status == 'resolved' or incident_.frozen_alerts)
-            and self.app.provider.descriptor.messaging_enabled
-            and not incident_.is_frozen
         )
         if should_notify and is_new_firing_alerts_added:
             await self._notify_alert_change(

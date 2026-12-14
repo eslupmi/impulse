@@ -228,8 +228,7 @@ async def test_whole_freeze_after_alert_resolution_does_not_count_inactive_time(
     if whole_freeze == 'manual':
         incident.freeze(clock.now + timedelta(hours=1), FreezeSource.TIME)
     else:
-        incident.parents.append('source')
-        incident.freeze_by_inhibition()
+        incident.freeze_by_inhibition('source')
 
     assert incident.is_frozen
     assert incident.frozen_fingerprints == {'a'}
@@ -246,8 +245,7 @@ async def test_alert_freeze_after_inhibition_resume_keeps_remaining_chain_delay(
     await queue.recreate(incident.status, incident.uniq_id, incident.get_chain())
 
     clock.now = start + timedelta(seconds=10)
-    incident.parents.append('source')
-    incident.freeze_by_inhibition()
+    incident.freeze_by_inhibition('source')
     await queue.delete_by_id(incident.uniq_id, delete_steps=True, delete_status=False)
 
     clock.now = start + timedelta(seconds=20)

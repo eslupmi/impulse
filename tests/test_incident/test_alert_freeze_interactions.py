@@ -201,7 +201,7 @@ async def test_step_result_is_not_written_into_a_released_chain(runtime, clock, 
     else:
         app.notify.side_effect = wait_for_response
 
-    async def set_assignee(item, user_id, dump):
+    async def set_assignee(item, user_id, dump, ui_user=None):
         item.assigned_user_id = user_id
         return True
 
@@ -331,6 +331,8 @@ async def test_webhook_notifications_follow_raw_alerts_and_effective_status(runt
     app.provider.descriptor.messaging_enabled = messaging_enabled
     app.type = 'slack' if messaging_enabled else 'none'
     app.update = Application.update.__get__(app)
+    # update_incident_message reports False when the messenger has no messages.
+    app.update_incident_message.return_value = messaging_enabled
     for templates, name in ((incident_notifications_status_update, 'status'),
                             (incident_notifications_partial_resolved, 'partial'),
                             (incident_notifications_new_firing, 'new')):

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from app.logging import DEFAULT_JSON_FORMAT, JSONFormatter
-from impulse_messenger_api import IncidentPresentation, Interaction, InteractionAction, InteractionRequest, MessageRef, NotificationContent, ProviderContext, ProviderIdentity, ProviderResponse, UserProfile
+from messenger_api import IncidentPresentation, Interaction, InteractionAction, InteractionRequest, MessageRef, NotificationContent, ProviderContext, ProviderIdentity, ProviderResponse, UserProfile
 from impulse_telegram import TelegramProvider, TEMPLATE_NAMES
 from impulse_telegram.config import TelegramApplicationConfig
 from tests.test_im.test_provider_seam import Response, Transport, config_for

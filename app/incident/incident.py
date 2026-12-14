@@ -66,6 +66,7 @@ class Incident:
     parents: list[str] = field(default_factory=list)  # Source incident uniq_ids that inhibit this incident
     # Alerts frozen inside the incident: {fingerprint, labels, frozen_until, frozen_by}
     frozen_alerts: list[dict] = field(default_factory=list)
+    history: list[dict] = field(init=False)
 
     # --- Runtime fields ---
     config: IncidentConfig = field(metadata=_RUNTIME)
@@ -91,9 +92,26 @@ class Incident:
     def __post_init__(self):
         if not self.created:
             self.created = datetime.now(UTC)
+        self.history = [{'datetime': self.created, 'type': 'status', 'value': self.status}]
         self.uuid = self.gen_uuid(self.payload.get('groupLabels'))
         if not self.uniq_id:
             self.uniq_id = self.gen_uniq_id(self.payload.get('groupLabels'), self.created)
+
+    def record_event(self, event_type: str, value: str | int | dict | None, *,
+                     user: str | int | None = None, result: str | None = None):
+        event: dict = {'datetime': datetime.now(UTC), 'type': event_type, 'value': value}
+        if user is not None and user != '':
+            event['user'] = user
+        if result is not None:
+            event['result'] = result
+        self.history.append(event)
+
+    @property
+    def chain_running(self) -> bool:
+        return (
+            self.chain_enabled and not self.is_frozen and self.status in ('firing', 'unknown')
+            and any(not step['done'] for step in self.chain_steps)
+        )
 
     @property
     def channel_name(self) -> str | None:
@@ -248,10 +266,16 @@ class Incident:
             else:
                 self.chain_put(index=index, delay=cumulative_delay, name=type_, value=value)
         self.chain_active_seconds = 0.0
+        if self.chain_running:
+            self.record_event('chain', 'start')
         if persist:
             self.dump()
 
-    def release(self):
+    def release(self, user_id=None):
+        if self.assigned_user_id:
+            self.record_event('assign', None, user=user_id)
+        if self.chain_steps:
+            self.record_event('chain', 'reset', user=user_id)
         self.chain_steps = []
         self.chain_active_seconds = 0.0
         self.assigned_user_id = ""
@@ -260,45 +284,70 @@ class Incident:
         self.chain_enabled = True
         self.dump()
 
-    def freeze(self, until: datetime, source: FreezeSource):
+    def _record_freeze(self, reason, user_id=None):
+        self.record_event('freeze', reason, user=user_id)
+        if self.chain_running:
+            self.record_event('chain', 'stop', user=user_id)
+
+    def _record_unfreeze(self, user_id=None):
+        if not self.is_frozen:
+            self.record_event('freeze', None, user=user_id)
+            if self.chain_running:
+                self.record_event('chain', 'start')
+
+    def freeze(self, until: datetime, source: FreezeSource, user_id=None):
         """Freeze the incident until the specified datetime (preserves underlying status) and disable chains.
         Assignee fields are kept: a manual freeze assigns the user beforehand with the messenger name."""
         if not self._alert_freeze_keeps_chain_paused():
             self.accumulate_chain_time(self.updated)
+        if source == FreezeSource.TIME and (self.frozen_until != until or self.frozen_until_source != source.value):
+            self._record_freeze('manual', user_id)
+        elif source == FreezeSource.MAINTENANCE and not self.frozen_by_maintenance:
+            self._record_freeze('by_maintenance')
         self.frozen_until = until
         self.frozen_until_source = source.value
         self.chain_enabled = False
         self.dump()
         logger.info("Incident frozen", extra={'uniq_id': self.uniq_id, 'frozen_until': until})
 
-    def unfreeze(self):
+    def unfreeze(self, user_id=None):
         """Clear all freeze sources."""
+        if not self.is_frozen:
+            return
         self.frozen_until = None
         self.frozen_until_source = None
         self.parents = []
+        self._record_unfreeze(user_id)
         self.dump()
         logger.info("Incident unfrozen", extra={'uniq_id': self.uniq_id})
 
     def clear_time_freeze(self):
         """Clear only time-based freeze state, preserving parent-based freezes."""
+        if self.frozen_until is None:
+            return
         self.frozen_until = None
         self.frozen_until_source = None
+        self._record_unfreeze()
         self.dump()
         logger.info("Incident time freeze cleared", extra={'uniq_id': self.uniq_id})
 
     def remove_freeze_parent(self, parent: str):
         if parent in self.parents:
             self.parents.remove(parent)
+            self._record_unfreeze()
             self.dump()
             logger.info("Incident freeze parent removed", extra={'uniq_id': self.uniq_id, 'parent': parent})
 
     def set_maintenance_parent(self):
         if MAINTENANCE_PARENT_SENTINEL not in self.parents:
+            self._record_freeze('by_maintenance')
             self.parents.append(MAINTENANCE_PARENT_SENTINEL)
         self.dump()
 
-    def freeze_by_inhibition(self):
-        """Sync inhibition freeze side effects after caller records source uniq_id in parents."""
+    def freeze_by_inhibition(self, parent: str):
+        if not self.frozen_by_inhibition:
+            self._record_freeze('by_inhibit')
+        self.parents.append(parent)
         if not self._alert_freeze_keeps_chain_paused():
             self.accumulate_chain_time(self.updated)
         self.dump()
@@ -335,10 +384,17 @@ class Incident:
         })
 
     def chain_update(self, index: int, done: bool, result, status=None):
-        self.chain_steps[index]['done'] = done
-        self.chain_steps[index]['result'] = result
+        step = self.chain_steps[index]
+        completed = done and not step['done']
+        step['done'] = done
+        step['result'] = result
         if status is not None:
-            self.chain_steps[index]['status'] = status
+            step['status'] = status
+        if completed and step['name'] in ('user', 'group', 'user_group', 'webhook'):
+            ok = status in (None, 'ok') and isinstance(result, int) and 200 <= result < 300
+            self.record_event('chain_step', {step['name']: step['value']}, result='ok' if ok else 'error')
+            if all(item['done'] for item in self.chain_steps):
+                self.record_event('chain', 'finish')
         self.dump()
 
     @classmethod
@@ -374,6 +430,7 @@ class Incident:
         incident_.ts = content.get('ts')
         incident_.link = incident_.generate_link(incident_config.application_url)
         incident_.task_link = content.get('task_link', '')
+        incident_.history = content.get('history', [])
         return incident_
 
     def get_current_filename(self) -> str:
@@ -556,7 +613,12 @@ class Incident:
     ### PRIVATE METHODS ###
 
     def _set_status(self, status: str):
+        was_running = self.chain_running
         self.status = status
+        if status != 'deleted':
+            self.record_event('status', status)
+        if self.chain_running != was_running:
+            self.record_event('chain', 'stop' if was_running else 'start')
         logger.debug("Status updated", extra={'uniq_id': self.uniq_id, 'status': status})
         if status == 'closed' and not self.closed:
             self.closed = datetime.now(UTC)
@@ -601,8 +663,8 @@ class Incident:
         return [a.get('labels') for a in alert_state['alerts'] if a['status'] == 'firing']
 
 
-async def unfreeze_incident(incident: 'Incident', queue: 'AsyncQueue'):
-    await remove_freeze_source(incident, queue, source=FreezeSource.ALL)
+async def unfreeze_incident(incident: 'Incident', queue: 'AsyncQueue', user_id=None):
+    await remove_freeze_source(incident, queue, source=FreezeSource.ALL, user_id=user_id)
 
 
 async def remove_freeze_source(
@@ -610,6 +672,7 @@ async def remove_freeze_source(
     queue: 'AsyncQueue',
     source: FreezeSource,
     parent: str | None = None,
+    user_id=None,
 ):
     if not incident.is_frozen and source != FreezeSource.PARENT:
         logger.info(f'Incident {incident.uniq_id} is not frozen, skipping unfreeze')
@@ -630,9 +693,10 @@ async def remove_freeze_source(
         if MAINTENANCE_PARENT_SENTINEL in incident.parents:
             incident.remove_freeze_parent(MAINTENANCE_PARENT_SENTINEL)
         else:
+            incident._record_unfreeze()
             incident.dump()
     else:
-        incident.unfreeze()
+        incident.unfreeze(user_id)
 
     await sync_after_freeze_change(incident, queue, incident_status)
 

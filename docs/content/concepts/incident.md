@@ -2,6 +2,8 @@
 
 An incident is a message representation of an alert that displays the incident's current status. The status is shown using messenger entities like emojis or color bars. Notifications and events for this incident are sent to the message thread.
 
+Each incident's `history` lists status changes, assignments, freezes, tasks, and escalation chain events in chronological order. Events include the acting user ID when available and the result of each notification or webhook. History is deleted with the incident after `incident.timeouts.closed`.
+
 ## Messages Structure
 
 Incident messages have the following structure:

@@ -3,7 +3,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config.validation import ImpulseConfig, RouteConfig, WebhookConfig, UIConfig, UIColumn, UISorting, IncidentTimeouts, IncidentNotifications, validate_config
-from impulse_messenger_api.schema import ScheduleChain, CloudChain, SimpleChainStep, UserGroup, TemplateFiles
+from messenger_api.schema import ScheduleChain, CloudChain, SimpleChainStep, UserGroup, TemplateFiles
 from impulse_mattermost.config import MattermostApplicationConfig
 from impulse_slack.config import SlackApplicationConfig
 from impulse_telegram.config import TelegramApplicationConfig

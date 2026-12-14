@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.im.chain.chain import Chain
 from app.im.chain.google_calendar_chain import GoogleCalendarChain
-from impulse_messenger_api.schema import SimpleChainStep
+from messenger_api.schema import SimpleChainStep
 
 
 @pytest.mark.parametrize('kind', ['user', 'user_group', 'group', 'webhook', 'chain', 'wait'])
