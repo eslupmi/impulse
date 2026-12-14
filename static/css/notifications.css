@@ -1,0 +1,216 @@
+/* Footer counter of active notifications (all types). */
+.notification-counter {
+    flex-shrink: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border: none;
+    border-radius: 9px;
+    background: var(--status-badge-firing);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.notification-counter.hidden {
+    display: none;
+}
+
+/* Notification stack above the footer counter: each notification is a separate card. */
+.notification-panel {
+    position: fixed;
+    /* Footer (29px) + 20px, the gap between cards, minus the list's 10px bottom padding that leaves room
+       for the corner buttons: the first card sits as far from the footer as the cards from each other. */
+    bottom: 39px;
+    right: 10px;
+    z-index: 1001;
+}
+
+.notification-panel.hidden {
+    display: none;
+}
+
+/* Card body columns: two content columns of the notification type. Cards are subgrid rows, so the columns
+   stay aligned across cards; the top line (type, creator) spans both of them. */
+.notification-panel-list {
+    display: grid;
+    grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
+    column-gap: 12px;
+    /* Room for the corner buttons of neighbouring cards: bottom-right of one, top-right of the next. */
+    row-gap: 20px;
+    min-width: 360px;
+    max-width: 700px;
+    max-height: 340px;
+    padding: 10px 10px 10px 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.notification-panel-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.notification-panel-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.notification-panel-list::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+    border: 1px solid transparent;
+    background-clip: padding-box;
+}
+
+.notification-panel-list::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+}
+
+.notification-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: start;
+    position: relative;
+    /* A little text color in the page background: slightly darker in the light theme, lighter in the dark one. */
+    background: color-mix(in srgb, var(--bg-primary) 95%, var(--fg-primary));
+    border: 1.5px solid var(--border-primary);
+    border-radius: 6px;
+}
+
+.notification-header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    padding: 8px 12px 0;
+}
+
+.notification-type {
+    flex-shrink: 0;
+    color: var(--fg-primary);
+    opacity: 0.6;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.notification-creator {
+    min-width: 0;
+    max-width: 240px;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Actions: bottom-right corner of the card, half outside it (mirrors the corner minus). */
+.notification-actions {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transform: translate(50%, 50%);
+}
+
+.notification-actions:empty {
+    display: none;
+}
+
+/* Round 20px button with the look of the filter remove button (#filter-list .cross in style.css). */
+.round-btn {
+    position: relative;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--search-icon-color);
+    color: var(--bg-header);
+    cursor: pointer;
+    /* Hide 200ms after hover is lost; no fade. */
+    opacity: 0;
+    transition: opacity 0s linear 200ms;
+}
+
+/* Shift the button slightly toward the background: a light one darkens, a dark one lightens. */
+.round-btn:hover {
+    background: color-mix(in srgb, var(--search-icon-color) 80%, var(--bg-header));
+}
+
+.minus-btn::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 1.5px;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+}
+
+.stop-btn::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+}
+
+.round-btn:disabled {
+    cursor: default;
+}
+
+/* Notification minus: top-right corner of its card, half outside it (like the filter remove button). */
+.notification-row-minimize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    transform: translate(50%, -50%);
+}
+
+.notification-row:hover .round-btn,
+.round-btn:focus-visible {
+    opacity: 1;
+    transition-delay: 0s;
+}
+
+/* No hover on touch devices: keep the buttons visible. */
+@media (hover: none) {
+    .round-btn {
+        opacity: 1;
+    }
+}
+
+.notification-tooltip {
+    position: fixed;
+    z-index: 1002;
+    transform: translateY(calc(-100% - 6px));
+    padding: 4px 8px;
+    border-radius: 4px;
+    background-color: var(--tooltip-bg);
+    color: var(--fg-inverse);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+}
