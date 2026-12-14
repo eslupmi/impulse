@@ -13,7 +13,7 @@ from app.im.chain.conditions import validate_steps
 from app.logging import logger
 from app.storage import S3Storage, get_storage
 from app.time import unix_sleep_to_timedelta
-from impulse_messenger_api.schema import SimpleChainStep
+from messenger_api.schema import SimpleChainStep
 
 _STEPS_ADAPTER: TypeAdapter[list[SimpleChainStep] | None] = TypeAdapter(list[SimpleChainStep] | None)
 

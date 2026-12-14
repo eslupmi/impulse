@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from app.config import loader
 from app.config.loader import ConfigValidationError, load_and_validate_config
 from app.config.validation import ImpulseConfig
-from impulse_messenger_api import BaseUser
+from messenger_api import BaseUser
 
 
 @pytest.mark.parametrize("value", [None, [], "none", 123, True])

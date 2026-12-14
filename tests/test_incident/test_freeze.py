@@ -14,17 +14,14 @@ from app.im.application import Application
 from app.im.users import ProfileUser, UserManager
 from app.incident.incident import Incident, IncidentConfig, remove_freeze_source
 from app.incident.freeze import FreezeSource
-from impulse_messenger_api import ProviderDescriptor
+from messenger_api import ProviderDescriptor
 from tests.utils import create_alert_payload
 
 INHIBITION_SOURCE_PARENT = "source-uniq-id"
 
 
 def _apply_inhibition_freeze(incident: Incident):
-    """Mirror production: source uniq_id in parents, then freeze_by_inhibition."""
-    if INHIBITION_SOURCE_PARENT not in incident.parents:
-        incident.parents.append(INHIBITION_SOURCE_PARENT)
-    incident.freeze_by_inhibition()
+    incident.freeze_by_inhibition(INHIBITION_SOURCE_PARENT)
 
 
 class TestIncidentFreeze:
@@ -166,6 +163,23 @@ class TestIncidentInhibitionFreeze:
 
         assert sample_incident.frozen_by_inhibition is True
         assert sample_incident.is_frozen is True
+
+    def test_overlapping_freezes_record_only_the_final_unfreeze(self, sample_incident):
+        incident = sample_incident
+        incident.chain_enabled = True
+        incident.chain_put(0, 0, 'user', 'alice')
+        with patch.object(incident, 'dump'):
+            incident.freeze_by_inhibition('parent')
+            incident.set_maintenance_parent()
+            incident.freeze(datetime.now(timezone.utc), FreezeSource.MAINTENANCE)
+            incident.remove_freeze_parent('parent')
+            incident.clear_time_freeze()
+            incident.remove_freeze_parent(FreezeSource.MAINTENANCE.value)
+
+        assert [(e['type'], e['value']) for e in incident.history[1:]] == [
+            ('freeze', 'by_inhibit'), ('chain', 'stop'), ('freeze', 'by_maintenance'), ('freeze', None)
+        ]
+        assert all('user' not in e for e in incident.history)
 
     def test_freeze_by_inhibition_does_not_affect_chain_enabled(self, sample_incident):
         """Test that freeze_by_inhibition does not change chain_enabled."""

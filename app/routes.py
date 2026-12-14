@@ -31,7 +31,7 @@ from app.resources import resource_directory
 from app.ui.static import UIStaticFiles, VersionedStaticFiles
 from app.ui.table_config import get_all_ui_config
 from app.ui.websocket import incident_ws
-from impulse_messenger_api import InteractionRequest
+from messenger_api import InteractionRequest
 
 _MSG_INCIDENT_NOT_FOUND = "Incident not found"
 _MSG_INCIDENT_FROZEN = "Incident is frozen"
@@ -283,7 +283,9 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
             raise HTTPException(status_code=409, detail="Task already exists or creation in progress")
 
         _log_ui_action("task", incident, acting_user)
-        result = await request.app.state.messenger.handle_task_button(incident, request.app.state.queue)
+        result = await request.app.state.messenger.handle_task_button(
+            incident, request.app.state.queue, acting_user.get("id")
+        )
         if not result.get("success"):
             raise HTTPException(status_code=502, detail=result.get("message") or "Could not create the task")
         return {"success": True, "result": result}
@@ -364,7 +366,7 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
             raise HTTPException(status_code=409, detail="Cannot unfreeze: not a manual freeze")
 
         _log_ui_action("unfreeze", incident, acting_user)
-        await request.app.state.messenger.handle_ui_unfreeze(incident, request.app.state.queue)
+        await request.app.state.messenger.handle_ui_unfreeze(incident, request.app.state.queue, acting_user.get("id"))
         return {"success": True}
 
     @router.post("/unfreeze", responses={

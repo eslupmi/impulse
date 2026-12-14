@@ -87,6 +87,11 @@ window.addEventListener("resize", () => {
         }
     }, 150);
 });
+// Hide the page selector while there is only one page; the footer keeps its
+// height so the table does not jump when a second page appears.
+table.on("renderComplete", () => {
+    table.element.classList.toggle("single-page", table.getPageMax() <= 1);
+});
 table.on("rowClick", (event, row) => {
     if (!event.target.closest(rowClickExclusions) && window.getSelection()?.isCollapsed) {
         toggleIncidentDetails(row);
@@ -188,8 +193,8 @@ async function initializeTable() {
             {
                 title: "",
                 field: "_assigned_user_id",
-                width: 120,
-                minWidth: 100,
+                width: 140,
+                minWidth: 120,
                 hozAlign: "right",
                 resizable: false,
                 headerSort: false,

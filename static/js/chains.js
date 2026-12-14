@@ -1,6 +1,6 @@
 import {mountCondition, readStepMetadata, conditionText} from "../edition/js/chain_conditions.js";
 import {getSocket} from "./websocket.js";
-import {getBaseUrl, parseWeekStart} from "./utils.js";
+import {getBaseUrl, parseWeekStart, showError} from "./utils.js";
 import {
     attachNavListener,
     cleanupFullCalendarDragArtifacts,
@@ -900,28 +900,6 @@ function showOverlapError() {
     const notification = document.createElement('div');
     notification.className = 'overlap-notification';
     notification.textContent = errorMsg;
-    
-    document.body.appendChild(notification);
-    
-    setTimeout(() => {
-        notification.classList.add('show');
-    }, 10);
-    
-    setTimeout(() => {
-        notification.classList.remove('show');
-        notification.classList.add('hide');
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
-        }, 300);
-    }, 4000);
-}
-
-function showError(message) {
-    const notification = document.createElement('div');
-    notification.className = 'overlap-notification';
-    notification.textContent = message;
     
     document.body.appendChild(notification);
     

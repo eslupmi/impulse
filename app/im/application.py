@@ -13,7 +13,7 @@ from app.http_client.errors import MESSENGER_TRANSPORT_ERRORS
 from app.http_client.rate_limited_client import RateLimitedClient
 from app.im.chain.chain_factory import ChainFactory
 from app.im.groups import Group
-from app.im.interactions import apply_interaction
+from app.im.interactions import apply_interaction, stop_chain
 from app.im.messenger_init import messenger_init_step_async, messenger_init_step_sync
 from app.im.template import (
     assignment_template_context,
@@ -43,7 +43,7 @@ from app.time import (
     format_freeze_expiration,
     unix_sleep_to_timedelta,
 )
-from impulse_messenger_api import (
+from messenger_api import (
     BaseApplicationConfig,
     IncidentPresentation,
     InteractionRequest,
@@ -149,7 +149,7 @@ class Application:
                            notification_id=notification_id,
                            serializer=getattr(self.provider, 'serialize_user', None))
 
-    async def fetch_and_assign_user_name(self, incident, user_id, dump=True) -> bool:
+    async def fetch_and_assign_user_name(self, incident, user_id, dump=True, ui_user=None) -> bool:
         users = self.users
         if users is None:
             logger.warning('User assignment skipped: messenger users are not initialized', extra={'user_id': user_id})
@@ -159,6 +159,9 @@ class Application:
             user = await self._assign_from_api(user_id)
         if user is None:
             return False
+        if str(incident.assigned_user_id) != str(user_id):
+            actor = ui_user.get('id') if ui_user is not None else user_id
+            incident.record_event('assign', user_id, user=actor)
         incident.assigned_user_id = user_id
         incident.assigned_user = user.username
         incident.assigned_fullname = user.full_name or '(empty)'
@@ -235,23 +238,23 @@ class Application:
         assert isinstance(user_id, (str, int))
         return asdict(await self.provider.fetch_user(user_id))
 
-    async def handle_task_button(self, incident, queue_):
+    async def handle_task_button(self, incident, queue_, user_id=None):
         if not self.task_management_integration:
             logger.error("Task management integration not initialized")
             return {"success": False, "message": "Task management integration not available"}
 
-        return await self.task_management_integration.handle_button_press(incident, queue_)
+        return await self.task_management_integration.handle_button_press(incident, queue_, user_id)
 
     async def handle_ui_assignment(self, incident, user_id, queue, ui_user=None):
         str_user_id = str(user_id)
         if str(incident.assigned_user_id) == str_user_id:
             return False
 
-        if not await self.fetch_and_assign_user_name(incident, str_user_id, dump=False):
+        if not await self.fetch_and_assign_user_name(incident, str_user_id, dump=False, ui_user=ui_user):
             return False
         await queue.delete_by_id(incident.uniq_id, delete_steps=True, delete_status=False)
         self.track_async_task(asyncio.create_task(self.post_assignment_notification(incident, ui_user=ui_user)))
-        incident.chain_enabled = False
+        stop_chain(incident, (ui_user or {}).get('id'))
         incident.dump()
         await self.update_incident_message(incident)
         return True
@@ -271,11 +274,11 @@ class Application:
         await self.update_incident_message(incident)
         return True
 
-    async def handle_ui_unfreeze(self, incident, queue):
-        await self._handle_unfreeze_action(incident, '', queue)
+    async def handle_ui_unfreeze(self, incident, queue, user_id=None):
+        await self._handle_unfreeze_action(incident, user_id, queue)
 
     async def handle_ui_release(self, incident, ui_user=None):
-        incident.release()
+        incident.release((ui_user or {}).get('id'))
         self.track_async_task(asyncio.create_task(self.post_unassignment_notification(incident, ui_user=ui_user)))
         await self.update_incident_message(incident)
 
@@ -432,28 +435,35 @@ class Application:
         self._async_tasks.add(task)
         task.add_done_callback(self._async_tasks.discard)
 
-    async def update(self, incident, incident_status, alert_state, updated_status, previous_payload=None):
+    async def update(self, incident, incident_status, alert_state, updated_status, previous_payload=None) -> bool:
+        if incident.is_frozen or not await self.update_incident_message(incident):
+            return False
+
+        if updated_status and incident_status != 'closed' and get_config().incident.notifications.status_update:
+            text_template = self.notification_template(incident_notifications_status_update[self.type])
+            text = text_template.form_notification(
+                **status_update_template_context(self, incident, alert_state, previous_payload)
+            )
+
+            header = self.notification_header(incident)
+            await self._post_notification(incident, header, text)
+        return True
+
+    async def update_incident_message(self, incident) -> bool:
         if not self.provider.descriptor.messaging_enabled:
-            return
-        if not incident.is_frozen:
-            await self.update_incident_message(incident)
-
-            config = get_config()
-            if updated_status and incident_status != 'closed' and config.incident.notifications.status_update:
-                text_template = self.notification_template(incident_notifications_status_update[self.type])
-                text = text_template.form_notification(
-                    **status_update_template_context(self, incident, alert_state, previous_payload)
-                )
-
-                header = self.notification_header(incident)
-                await self._post_notification(incident, header, text)
-
-    async def update_incident_message(self, incident):
-        if not self.provider.descriptor.messaging_enabled:
-            return
+            return False
         body, header, status_icons = self.form_body_header_status_icons(incident)
         tz_str = self._get_user_timezone_str(incident.assigned_user_id)
-        await self.provider.update_incident(self._presentation(incident, body, header, status_icons, tz_str))
+        message = self._presentation(incident, body, header, status_icons, tz_str)
+        try:
+            await self.provider.update_incident(message)
+        except MESSENGER_TRANSPORT_ERRORS + (RuntimeError,) as error:
+            logger.warning('Incident message update failed', extra={
+                'uniq_id': incident.uniq_id, 'channel_id': incident.channel_id, 'messenger': self.type,
+                'error': str(error) if isinstance(error, RuntimeError) else type(error).__name__,
+            })
+            return False
+        return True
 
     @staticmethod
     def _presentation(incident, body, header, status_icons, tz_str=None):
@@ -560,9 +570,10 @@ class Application:
 
     async def apply_time_freeze(
             self, incident_: 'Incident', until: datetime, queue_: 'AsyncQueue', source: FreezeSource,
+            user_id=None,
     ):
         """Core time-based freeze used by manual freeze, maintenance and other auto sources."""
-        incident_.freeze(until, source)
+        incident_.freeze(until, source, user_id)
         await queue_.delete_by_id(incident_.uniq_id, delete_steps=True, delete_status=False)
         await queue_.put(until, QueueItemType.UNFREEZE, incident_.uniq_id, data=source.value)
 
@@ -584,20 +595,20 @@ class Application:
             freeze_time = calculate_freeze_time(freeze_option, general, timezone_str)
         if user_id and not await self.fetch_and_assign_user_name(incident_, user_id, dump=False):
             return False
-        await self.apply_time_freeze(incident_, freeze_time, queue_, source=FreezeSource.TIME)
+        await self.apply_time_freeze(incident_, freeze_time, queue_, source=FreezeSource.TIME, user_id=user_id)
         await self.post_freeze_notification(incident_, ui_user=ui_user)
         return True
 
     def _handle_task_action(self, incident_, user_id, queue_):
         logger.info(log_button_pressed, extra={'uniq_id': incident_.uniq_id, 'button': 'task', 'user_id': user_id})
-        self.track_async_task(asyncio.create_task(self.handle_task_button(incident_, queue_)))
+        self.track_async_task(asyncio.create_task(self.handle_task_button(incident_, queue_, user_id)))
 
-    async def _handle_unfreeze_action(self, incident_: 'Incident', user_id: str, queue_: 'AsyncQueue'):
+    async def _handle_unfreeze_action(self, incident_: 'Incident', user_id: str | int | None, queue_: 'AsyncQueue'):
         if not incident_.can_manual_unfreeze():
             return
         logger.info(log_button_pressed, extra={'uniq_id': incident_.uniq_id, 'button': 'unfreeze', 'user_id': user_id})
         await queue_.delete_by_id_and_type(incident_.uniq_id, QueueItemType.UNFREEZE)
-        await unfreeze_incident(incident_, queue_)
+        await unfreeze_incident(incident_, queue_, user_id)
         await self.update_incident_message(incident_)
 
     def _load_stored_users(self, user_store, messenger_type: str) -> dict:

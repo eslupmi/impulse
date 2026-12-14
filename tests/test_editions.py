@@ -18,7 +18,7 @@ from app.edition import EDITION
 from app.im.chain.conditions import matches_step
 from app.im.chain.filter_steps import get_step_type_and_value
 from app.im.chain.google_calendar_chain import GoogleCalendarChain
-from impulse_messenger_api.schema import BaseApplicationConfig
+from messenger_api.schema import BaseApplicationConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 CONDITION = "severity == 'critical'"
@@ -99,7 +99,7 @@ def test_invalid_edition_fails_during_import():
 def test_public_schema_does_not_load_the_application():
     result = run_python("""
 import sys
-from impulse_messenger_api.schema import SimpleChainStep
+from messenger_api.schema import SimpleChainStep
 step = SimpleChainStep(**{'if': "opaque edition-owned syntax", 'user': 'alice'})
 assert step.condition == "opaque edition-owned syntax"
 assert not any(name == 'app' or name.startswith('app.') for name in sys.modules)

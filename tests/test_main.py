@@ -2,19 +2,57 @@
 Integration tests for main.py FastAPI application.
 """
 import asyncio
+import json
 import logging
+import os
+import subprocess
+import sys
 from contextlib import AsyncExitStack
-from unittest.mock import Mock, patch, AsyncMock
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 import main
 from app.config.environment import EnvironmentConfig
 from app.s3_lock import S3Lock
 from app.storage import S3Storage, S3StorageError
+
+
+@pytest.mark.parametrize('args', [(), ('--check',)])
+@pytest.mark.parametrize('env,field', [
+    ({'STORAGE_BACKEND': 's3', 'STORAGE_S3_BUCKET_NAME': 'test-bucket', 'STORAGE_S3_ENDPOINT_URL': ''},
+     'STORAGE_S3_ENDPOINT_URL'),
+    ({'STORAGE_BACKEND': 'private-env-value'}, 'storage_backend'),
+    ({'LISTEN_PORT': 'private-env-value'}, 'LISTEN_PORT'),
+    ({'DEV_MESSENGER_RATE_WINDOW': 'private-env-value'}, 'DEV_MESSENGER_RATE_WINDOW'),
+])
+def test_invalid_environment_logs_one_sanitized_error(args, env, field):
+    result = subprocess.run(
+        [sys.executable, '-B', '-m', 'main', *args],
+        cwd=Path(main.__file__).parent,
+        env={
+            **os.environ,
+            'LOG_LEVEL': 'CRITICAL',
+            'STORAGE_BACKEND': 'filesystem',
+            'AUTH_CLIENT_SECRET': 'private-env-value',
+            **env,
+        },
+        capture_output=True, text=True, check=False, timeout=15,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ''
+    line, = result.stderr.splitlines()
+    record = json.loads(line)
+    assert record['level'] == 'ERROR'
+    assert record['message'] == 'Environment validation failed'
+    error, = record['errors']
+    assert field in error['loc'] or field in error['msg']
+    assert error['msg']
+    assert 'private-env-value' not in line
 
 
 class TestMainApplication:

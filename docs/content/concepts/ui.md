@@ -35,7 +35,17 @@ The footer can be divided into 3 parts:
     - **theme switcher**
     - **archive** - for displaying historical data ([closed](incident.md#closed) incidents)
     - **login / logout** (see [Authentication](../guides/authentication.md))
-    - **notifications icon** (visible when maintenance is active)
+    - **notifications counter** (red, visible while there are active notifications, e.g. an active [maintenance](maintenance.md) period)
+
+#### Notification panel
+
+Clicking the notifications counter opens the notification panel above the footer. Each notification is a separate card: the top line shows its type (for now only **Maintenance**) on the left and its creator on the right, the type-specific content is below. The counter shows the number of all active notifications.
+
+- Hover over a notification and click the round **−** button on its top-right corner to hide it. Hiding the last visible notification closes the panel.
+- On touch devices the button is always visible.
+- Clicking the counter closes the panel; clicking it again opens the panel with all active notifications, hidden ones included.
+
+For users who are not logged in, the panel opens by itself when the first notification appears, until they hide it.
 
 ## Features
 
