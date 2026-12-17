@@ -22,6 +22,12 @@
     - [Configure](integrations/messengers/telegram.md#configure-groups) groups you use for incidents
     - [Configure](integrations/messengers/telegram.md#authentication) UI authentication
 
+=== "Pachca"
+
+    - [Create](integrations/messengers/pachca.md#create-a-bot) an IMPulse bot
+    - [Configure](integrations/messengers/pachca.md#configure-channels) chats you use for incidents
+    - [Configure](integrations/messengers/pachca.md#authentication) UI authentication
+
 ## 2. Configure source of alerts
 
 === "Alertmanager"

@@ -33,7 +33,7 @@ Send a new alert for processing.
 ### HTTP `/app` [POST]
 ### HTTP `/app` [PUT]
 
-Handle button interactions in messengers (Slack, Mattermost, Telegram).
+Handle button interactions in messengers (Slack, Mattermost, Telegram, Pachca).
 
 **Responses:**
 
