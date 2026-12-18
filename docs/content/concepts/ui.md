@@ -27,7 +27,7 @@ Table of current incidents
 The footer can be divided into 3 parts:
 
 - on the left is an "online" / "offline" indicator to help you understand how current the information you're viewing is.
-- in the center is a page switcher
+- in the center is a page switcher, hidden while all incidents fit on one page.
 - on the right are 6 buttons :
 
     - **maintenance** (visible when authenticated)
@@ -37,15 +37,13 @@ The footer can be divided into 3 parts:
     - **login / logout** (see [Authentication](../guides/authentication.md))
     - **notifications counter** (red, visible while there are active notifications, e.g. an active [maintenance](maintenance.md) period)
 
-#### Notification panel
+#### Notifications
 
-Clicking the notifications counter opens the notification panel above the footer. Each notification is a separate card: the top line shows its type (for now only **Maintenance**) on the left and its creator on the right, the type-specific content is below. The counter shows the number of all active notifications.
+Clicking the notifications counter shows active notifications above the footer, stacked as separate cards. The top line of a card shows its type (for now only **Maintenance**) on the left and its creator on the right, the type-specific content is below. The counter shows the number of all active notifications.
 
-- Hover over a notification and click the round **−** button on its top-right corner to hide it. Hiding the last visible notification closes the panel.
-- On touch devices the button is always visible.
-- Clicking the counter closes the panel; clicking it again opens the panel with all active notifications, hidden ones included.
+Hover over a notification and click the round **−** button on its top-right corner to hide it.
 
-For users who are not logged in, the panel opens by itself when the first notification appears, until they hide it.
+For users who are not logged in, notifications open automatically.
 
 ## Features
 
@@ -56,7 +54,9 @@ Each incident is represented as a row of selected fields. On the left there is a
   - freeze
   - user assignment selector
 
-Each alert in the expanded incident has a freeze button (snowflake) that [freezes the alert](incident.md#frozen-alerts) with the same durations as the incident freeze. Use Tab to move between duration options, Enter to select one, and Escape to return to the snowflake. A frozen alert shows its unfreeze time on hover. Activate the button again to unfreeze it. Freezing alerts requires authentication.
+Click a row outside its buttons and **+/-** icons to expand the incident and see its alerts; click again to collapse it.
+
+Each alert in the expanded incident has a freeze button (snowflake) that freezes the alert with the same durations as the incident freeze. Use Tab to move between duration options, Enter to select one, and Escape to return to the snowflake. A frozen alert shows its unfreeze time on hover. Activate the button again to unfreeze it. Freezing alerts requires authentication.
 
 Columns are selected through [ui.columns](../config_file.md#uicolumns)
 
@@ -74,7 +74,7 @@ Two built-in hidden columns are always available for filtering: `_uniq_id` for t
 
 Default filters are set in the [ui.filters](../config_file.md#uifilters).
 
-Filters can be added using the filter [input field](#input-field) in the header or through the **+/-** buttons next to the table fields.
+Filters can be added using the filter [input field](#input-field) in the header or with the **+/-** buttons. They appear when you hover over a value in a table cell: **+** shows only incidents with this value, **-** hides them.
 
 #### Input field
 

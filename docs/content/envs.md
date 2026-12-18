@@ -41,7 +41,7 @@ Environment variables are created in `.env` file for python installation or in `
 
 ??? warning "Development variables"
 
-    Optional `DEV_` overrides for local development. Unset values keep the built-in defaults.
+    Optional `DEV_` overrides for local development.
 
     | Variable | Description | Default | Required |
     |-|-|-|-|

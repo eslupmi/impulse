@@ -884,7 +884,7 @@ Below are all the configuration options supported by IMPulse.
 
 ### ui.colors
 
-- **description:** allows you to color the border of a specific cell in a column based on its value. Any CSS color works, including `#RRGGBBAA` for a semi-transparent border.
+- **description:** allows you to color the border of a specific cell in a column based on its value. Use `#RRGGBBAA` for a semi-transparent border.
 - **type:** dict
 - **examples:**
 

@@ -8,7 +8,7 @@ Maintenance periods are created in the calendar behind the **maintenance** butto
 
 ## Active maintenance
 
-Every active maintenance period is shown as a **Maintenance** notification in the [notification panel](ui.md#notification-panel): the owner in its top line, then time left, start and end, and the comment.
+Every active maintenance period is shown as a **Maintenance** notification among the [notifications](ui.md#notifications) above the footer: the owner in its top line, then time left, start and end, and the comment.
 
 ## Ending a period early
 
