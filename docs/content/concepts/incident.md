@@ -2,8 +2,6 @@
 
 An incident is a message representation of an alert that displays the incident's current status. The status is shown using messenger entities like emojis or color bars. Notifications and events for this incident are sent to the message thread.
 
-Each incident's `history` lists status changes, assignments, freezes, tasks, and escalation chain events in chronological order. Events include the acting user ID when available and the result of each notification or webhook. History is deleted with the incident after `incident.timeouts.closed`.
-
 ## Messages Structure
 
 Incident messages have the following structure:
@@ -124,20 +122,6 @@ An incident can be **frozen** three ways:
 - by clicking the [Freeze](#freeze) button and selecting a duration
 - by [inhibition](inhibition.md), if the incident becomes a child
 - by [maintenance](maintenance.md)
-
-### Frozen alerts
-
-A single alert of an incident can be frozen in the [UI](ui.md#columns) (snowflake button on the alert in the expanded incident) or through the [API](api.md#incident-alerts). Freezing an alert is independent from freezing the incident.
-
-- the alert is identified by its Alertmanager `fingerprint`, so the same alert firing again stays frozen
-- a frozen alert does not count towards the incident status: if no other alert is firing, the incident becomes **resolved** and the escalation chain stops. A non-frozen alert that starts firing turns the incident **firing** as usual
-- while an incident has a frozen alert, it is never **closed**, also from **unknown**, so new alerts of the group keep coming to the same incident
-- the freeze lasts until it expires or is removed manually, even if the alert resolves or is no longer sent by Alertmanager
-- unfreezing a firing alert can return the incident to **firing** while the last firing webhook is still current. The [incident.timeouts.firing](../config_file.md#incidenttimeoutsfiring) clock starts at that webhook and keeps running during the freeze
-- when the last alert freeze ends and the stored firing payload has expired, an incident held in **resolved** starts its [resolved retention period](../config_file.md#incidenttimeoutsresolved) from the unfreeze time. A fresh firing webhook can return it to **firing** before it closes. When Alertmanager has reported **resolved**, its existing closure deadline still applies
-- alerts can be frozen in **firing**, **unknown** and **resolved** incidents, including incidents frozen by inhibition or maintenance. Freeze requests for **closed** incidents are rejected
-- status update notifications follow the effective incident status. New firing and partial resolved notifications use changes in the webhook payload, including frozen alerts. Freezing or unfreezing an alert leaves the assignee unchanged and has no dedicated notification. Freezing the entire incident still suppresses these notifications
-- default `body` templates mark frozen alerts with ❄️ (`incident.frozen_alerts` in [templates](special_variables.md))
 
 ## Lifecycle
 

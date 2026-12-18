@@ -114,32 +114,14 @@ End the UI session.
 
 - `204 No Content` - Session ended and the session cookie cleared
 
-### Incident alerts
-
-POST `/api/incidents/{uniq_id}/alerts/{fingerprint}/freeze` - [freeze an alert](incident.md#frozen-alerts) of an incident. The body holds either an RFC3339 `until` timestamp or a `freeze_option` (`tomorrow`, `next_monday`, `month`, `6months`, calculated like the incident freeze). Authentication required when auth is enabled.
-
-**Responses:**
-
-- `200 OK` - Alert frozen
-- `404 Not Found` - No incident with this `uniq_id` or no alert with this `fingerprint` in its payload
-- `409 Conflict` - The alert is already frozen or the incident is closed
-- `422 Unprocessable Entity` - Neither or both of `until` and `freeze_option` given
-
-POST `/api/incidents/{uniq_id}/alerts/{fingerprint}/unfreeze` - unfreeze a frozen alert. Authentication required when auth is enabled.
-
-**Responses:**
-
-- `200 OK` - Alert unfrozen
-- `404 Not Found` - No incident with this `uniq_id`
-- `409 Conflict` - The alert is not frozen
-
 ### other
 
 GET `/ui_config` - UI table and display configuration.
 
-GET `/chains_config` - messenger escalation chains, users, groups, webhooks, and timezone settings used by the UI. Authentication required when auth is enabled.
+GET `/chains_config` - messenger escalation chains, users, groups, webhooks, and timezone settings used by the UI. Requires a UI session (`impulse_auth_session` cookie); returns `401` without it.
 
 !!! warning
+    Will be moved under `/api` since `v4.0.0`
     `/assignment_users`, `/incidents`, `/task`, `/freeze`, and `/unfreeze` will be removed in `v4.0.0`.
     Use their `/api` equivalents for new integrations. `/assign` remains supported; the UI will switch
     to `/api/incidents/{uniq_id}/assign` and `/api/incidents/{uniq_id}/unassign` in `v4.0.0`.
@@ -150,15 +132,15 @@ The UI offers users whose `exists` is true.
 
 GET `/incidents` - the same serialized incident map as GET `/api/incidents`.
 
-POST `/assign` - assign a user to an incident (`uniq_id`, `user_id`). Pass an empty `user_id` to release an assigned, resolved incident. Authentication required when auth is enabled.
+POST `/assign` - assign a user to an incident (`uniq_id`, `user_id`). Pass an empty `user_id` to release an assigned, resolved incident. Requires a UI session (`impulse_auth_session` cookie); returns `401` without it.
 
-POST `/task` - create a task for an incident (`uniq_id`), with the same result as POST `/api/incidents/{uniq_id}/task`. Authentication required when auth is enabled.
+POST `/task` - create a task for an incident (`uniq_id`), with the same result as POST `/api/incidents/{uniq_id}/task`. Requires a UI session (`impulse_auth_session` cookie); returns `401` without it.
 
-POST `/freeze` - freeze an incident (`uniq_id`, `freeze_option`: `tomorrow`, `next_monday`, `month`, `6months`), with the same result as POST `/api/incidents/{uniq_id}/freeze`. The legacy input retains UI presets; the API accepts an explicit `until` timestamp. Authentication required when auth is enabled.
+POST `/freeze` - freeze an incident (`uniq_id`, `freeze_option`: `tomorrow`, `next_monday`, `month`, `6months`), with the same result as POST `/api/incidents/{uniq_id}/freeze`. The legacy input retains UI presets; the API accepts an explicit `until` timestamp. Requires a UI session (`impulse_auth_session` cookie); returns `401` without it.
 
-POST `/unfreeze` - unfreeze a manually frozen incident (`uniq_id`), with the same result as POST `/api/incidents/{uniq_id}/unfreeze`. Authentication required when auth is enabled.
+POST `/unfreeze` - unfreeze a manually frozen incident (`uniq_id`), with the same result as POST `/api/incidents/{uniq_id}/unfreeze`. Requires a UI session (`impulse_auth_session` cookie); returns `401` without it.
 
-POST `/release` - release a resolved assigned incident (`uniq_id`). Authentication required when auth is enabled.
+POST `/release` - release a resolved assigned incident (`uniq_id`). Requires a UI session (`impulse_auth_session` cookie); returns `401` without it.
 
 ## Administer endpoints
 
