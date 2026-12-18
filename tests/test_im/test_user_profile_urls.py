@@ -5,7 +5,7 @@ import pytest
 from app.im.application import Application
 from impulse_mattermost import MattermostProvider
 from impulse_slack import SlackProvider
-from impulse_messenger_api import ProviderContext, ProviderIdentity, UserProfile
+from messenger_api import ProviderContext, ProviderIdentity, UserProfile
 from app.im.users import ProfileUser
 from impulse_telegram import TelegramProvider
 

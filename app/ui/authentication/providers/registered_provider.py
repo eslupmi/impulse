@@ -7,7 +7,7 @@ from app.ui.authentication.providers.base_provider import (
     AuthenticationProvider,
     AuthenticationProviderError,
 )
-from impulse_messenger_api import AuthenticationError
+from messenger_api import AuthenticationError
 
 
 class RegisteredAuthenticationProvider(AuthenticationProvider):

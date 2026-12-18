@@ -18,7 +18,7 @@ Incident messages have the following structure:
 
     <p align="center"><img src="../../media/impulse_telegram_message_structure.excalidraw.svg" alt="" width="600"/></p>
 
-Templates for **status icons**, **header** and **body** are [here](https://github.com/DiTsi/impulse/tree/develop/templates). See [details](templates.md).
+Templates for **status icons**, **header** and **body** are [here](https://github.com/eslupmi/impulse-messengers/tree/develop/packages) (`resources/` of every messenger package). See [details](templates.md).
 
 ### Buttons
 

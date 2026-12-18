@@ -267,8 +267,9 @@ class TestJiraIntegration:
             "url": "https://jira.com/browse/DTS-456"
         }
         
-        result = await jira_integration.handle_button_press(mock_incident, mock_queue)
-        
+        result = await jira_integration.handle_button_press(mock_incident, mock_queue, 'U1')
+        mock_incident.record_event.assert_called_once_with('task', 'https://jira.com/browse/DTS-456', user='U1')
+
         assert result["success"] is True
         assert result["message"] == "Created Jira task: DTS-456"
         assert result["task_key"] == "DTS-456"
@@ -294,6 +295,7 @@ class TestJiraIntegration:
         
         assert result["success"] is False
         assert result["message"] == "Failed to create Jira task"
+        mock_incident.record_event.assert_not_called()
         
         # Verify incident flags were cleared after failure
         assert mock_incident.task_link == ""

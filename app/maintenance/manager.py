@@ -95,6 +95,7 @@ class MaintenanceManager:
 
     def _active_window_payload(self, window: MaintenanceWindow) -> dict:
         payload: dict = {
+            "id": window.id,
             "start": window.starts_at.isoformat(),
             "end": window.ends_at.isoformat(),
             "comment": window.comment,
@@ -163,7 +164,7 @@ class MaintenanceManager:
             return
 
         await self.application.apply_time_freeze(
-            incident, coverage_end, user=None, queue_=self.queue, source=FreezeSource.MAINTENANCE
+            incident, coverage_end, queue_=self.queue, source=FreezeSource.MAINTENANCE
         )
         logger.info(
             "Maintenance time freeze applied",

@@ -17,3 +17,11 @@ See instruction in corresponding messenger article:
 === "Telegram"
 
     [Instruction](../integrations/messengers/telegram.md#authentication)
+
+## Access denied
+
+If the UI says your account is not listed in `messenger.users`, ask an administrator to add the messenger user ID from the authentication warning to `messenger.users` in `impulse.yml` and restart IMPulse. Then sign in again.
+
+## Session lifetime
+
+UI sessions expire 90 days after login. Activity does not extend this lifetime; signing out ends the current session immediately.

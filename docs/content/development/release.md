@@ -23,6 +23,7 @@
 | [impulse](https://github.com/eslupmi/impulse) | Merge `release/vX.Y.Z` branch to `master` | ✓ | ✓ | ✓ |
 | [impulse](https://github.com/eslupmi/impulse) | Check logs on prod after deploy | ✓ | ✓ | ✓ |
 | [impulse](https://github.com/eslupmi/impulse) | Create a GitHub [release](https://github.com/eslupmi/impulse/releases) | ✓ | ✓ | ✓ |
+| [site](https://github.com/eslupmi/site) | Run deploy site action to update docs | ✓ | ✓ | ✓ |
 
 ## After release
 
