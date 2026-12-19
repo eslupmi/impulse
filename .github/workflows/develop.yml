@@ -15,9 +15,10 @@ permissions:
 
 jobs:
   build-and-push-image:
-    uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.4
+    uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.7
     with:
       dockerfile: ${{ vars.DOCKERFILE || 'Dockerfile' }}
+      image-name: ${{ vars.IMAGE_NAME || github.repository }}
 
   deploy:
     if: github.repository == 'eslupmi/impulse'
