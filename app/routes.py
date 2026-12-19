@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from hashlib import sha256
+from urllib.parse import urlsplit
 
 from fastapi import (
     APIRouter,
@@ -45,6 +46,24 @@ _MSG_ALERT_NOT_FROZEN = "Alert is not frozen"
 _MSG_UNIQ_ID_REQUIRED = "uniq_id is required"
 _MSG_AUTHENTICATION_REQUIRED = "Authentication required"
 _MSG_ID_REQUIRED = "id is required"
+
+
+def _websocket_origin_allowed(websocket: WebSocket) -> bool:
+    origin = websocket.headers.get("origin")
+    if origin is None:
+        return True
+
+    try:
+        origin_url = urlsplit(origin)
+    except ValueError:
+        return False
+
+    default_port = {"http": ":80", "https": ":443"}.get(origin_url.scheme)
+    if default_port is None or origin_url.hostname is None:
+        return False
+
+    host = websocket.headers.get("x-forwarded-host") or websocket.headers.get("host", "")
+    return origin_url.netloc.lower().removesuffix(default_port) == host.strip().lower().removesuffix(default_port)
 
 
 async def _maintenance_save_side_effects(app, existing, saved, deleted):
@@ -499,6 +518,9 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
     async def websocket_endpoint(websocket: WebSocket):
         if is_standby_mode(websocket.app.state):
             await websocket.close(code=1008, reason=STANDBY_MODE_MESSAGE)
+            return
+        if not _websocket_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="Origin does not match request host")
             return
         
         await incident_ws.connect(websocket)

@@ -206,6 +206,7 @@ async def test_websocket_mutation_does_not_start_work_after_ownership_loss(super
     class Socket:
         def __init__(self):
             self.app = app
+            self.headers = {}
             self.received = False
 
         async def receive_text(self):

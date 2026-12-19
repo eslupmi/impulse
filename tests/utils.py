@@ -808,7 +808,6 @@ def create_mock_environment_config(**overrides) -> Mock:
         provider_max_events: Maximum events to sync (default: 100)
         provider_days_to_sync: Days to sync (default: 7)
         service_account_file: Service account file path (default: "test_service_account.json")
-        cors_origins: CORS allowed origins (default: ["*"])
         http_prefix: HTTP prefix (default: "")
         log_level: Log level (default: "INFO")
         listen_host: Listen host (default: "0.0.0.0")
@@ -834,7 +833,6 @@ def create_mock_environment_config(**overrides) -> Mock:
         "provider_max_events": 100,
         "provider_days_to_sync": 7,
         "provider_service_account_file": "test_service_account.json",
-        "cors_allowed_origins": ["*"],
         "http_prefix": "",
         "log_level": "INFO",
         "listen_host": "0.0.0.0",
@@ -849,8 +847,7 @@ def create_mock_environment_config(**overrides) -> Mock:
     param_mapping = {
         "slack_bot_token": "slack_bot_user_oauth_token",
         "mattermost_token": "mattermost_access_token",
-        "service_account_file": "provider_service_account_file",
-        "cors_origins": "cors_allowed_origins"
+        "service_account_file": "provider_service_account_file"
     }
     
     # Apply parameter name mapping
