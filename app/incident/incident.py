@@ -210,7 +210,9 @@ class Incident:
         )
         stale = missing_firing_deadline or (self.status == 'resolved' and self.status_update_datetime <= now)
         if stale and new_status == 'firing':
-            new_status = self.status
+            if self.status != 'unknown':
+                self._schedule_status_change_by_timeout('unknown', now)
+            return 'unknown'
 
         if new_status == 'resolved':
             if not self.frozen_alerts:
