@@ -1,10 +1,23 @@
-import asyncio
+import logging
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 import pytest
 
-from app.lifespan import _initialize_primary_server
+from app.lifespan import _initialize_primary_server, lifespan
+
+
+def test_startup_warns_about_deprecated_cors_setting(monkeypatch, caplog):
+    monkeypatch.setenv('CORS_ALLOWED_ORIGINS', '')
+    message = 'CORS_ALLOWED_ORIGINS is deprecated and ignored, remove it from your environment'
+    with (
+        patch('app.lifespan.setup_sighup_handler'),
+        patch('app.lifespan._start_server'),
+        patch('app.lifespan._maintain_primary'),
+        TestClient(FastAPI(lifespan=lifespan)),
+    ):
+        assert ('main_logger', logging.WARNING, message) in caplog.record_tuples
 
 
 class TestPrimaryServerInitializationLogging:

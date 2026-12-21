@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -271,6 +272,9 @@ async def _start_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock):
 
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
+    if 'CORS_ALLOWED_ORIGINS' in os.environ:
+        logger.warning('CORS_ALLOWED_ORIGINS is deprecated and ignored, remove it from your environment')
+
     setup_sighup_handler(fastapi_app, create_main_objects, _cleanup_application_objects)
 
     storage = get_storage()
