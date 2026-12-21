@@ -2,10 +2,15 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
-const source = await readFile(new URL('../../static/js/chains.js', import.meta.url), 'utf8');
-// Load the real recurrence code without its browser-only UI dependencies.
-const moduleSource = source.replace(/^import\s+[\s\S]+?\s+from\s+"[^"]+";\n/gm, '') +
-    '\nexport {expandRecurringEvents};';
+let moduleSource = await readFile(new URL('../../static/js/chains.js', import.meta.url), 'utf8');
+// Skip the leading semicolon-terminated imports; their UI dependencies aren't used here.
+moduleSource = moduleSource.trimStart();
+while (moduleSource.startsWith('import ')) {
+    const end = moduleSource.indexOf(';');
+    assert.notEqual(end, -1, 'Expected a semicolon after the import');
+    moduleSource = moduleSource.slice(end + 1).trimStart();
+}
+moduleSource += '\nexport {expandRecurringEvents};';
 const {expandRecurringEvents} = await import(
     `data:text/javascript;base64,${Buffer.from(moduleSource).toString('base64')}`
 );
