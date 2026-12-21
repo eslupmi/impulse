@@ -39,7 +39,6 @@ function getRepeatIntervalDays(repeat) {
     switch (repeat) {
         case 'daily': return 1;
         case 'weekly': return 7;
-        case 'monthly': return 30;
         case 'yearly': return 365;
         default: return null;
     }
@@ -87,9 +86,7 @@ function getNextOccurrenceStart(baseStart, currentStart, repeat) {
 
 function advanceRepeatStart(chain, startDate, currentStart, intervalDays, msPerDay) {
     if (chain.repeat === 'monthly') {
-        const nextStart = new Date(startDate);
-        nextStart.setMonth(nextStart.getMonth() + Math.floor((currentStart.getTime() - startDate.getTime()) / (30 * msPerDay)) + 1);
-        return nextStart;
+        return getNextMonthly(startDate, currentStart);
     }
     if (chain.repeat === 'yearly') {
         const nextStart = new Date(startDate);
@@ -135,14 +132,16 @@ function expandRecurringEvents(chains, rangeStart, rangeEnd) {
         const duration = endDate ? endDate.getTime() - startDate.getTime() : msPerDay;
         const repeatEndDate = chain.repeatEnd ? new Date(chain.repeatEnd) : null;
         const intervalDays = getRepeatIntervalDays(chain.repeat);
-        if (intervalDays === null) {
+        if (intervalDays === null && chain.repeat !== 'monthly') {
             expandedEvents.push(chain);
             return;
         }
         
         pushOriginalIfInRange(chain, startDate, endDate, repeatEndDate, msPerDay, expandedEvents);
         
-        let currentStart = new Date(startDate.getTime() + intervalDays * msPerDay);
+        let currentStart = chain.repeat === 'monthly'
+            ? getNextMonthly(startDate, startDate)
+            : new Date(startDate.getTime() + intervalDays * msPerDay);
         const maxOccurrences = 52;
         let count = 0;
         const effectiveRangeEnd = repeatEndDate && repeatEndDate < rangeEnd ? repeatEndDate : rangeEnd;
