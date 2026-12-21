@@ -14,7 +14,7 @@ from app.im.application import Application
 def make_provider(**secrets):
     return SlackProvider(
         config_for('slack'),
-        {'SLACK_BOT_USER_OAUTH_TOKEN': 'test-token', 'SLACK_VERIFICATION_TOKEN': 'verify', **secrets},
+        {'SLACK_BOT_USER_OAUTH_TOKEN': 'test-token', 'SLACK_SIGNING_SECRET': 'signing-key', **secrets},
     )
 
 

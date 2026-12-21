@@ -30,7 +30,7 @@ Environment variables are created in `.env` file for python installation or in `
 | MATTERMOST_ACCESS_TOKEN * | Mattermost 'Access Token' | | for [Mattermost](integrations/messengers/mattermost.md) |
 | NO_PROXY | Comma-separated hosts that bypass the proxy<br/> | | - |
 | SLACK_BOT_USER_OAUTH_TOKEN * | Slack 'Bot User OAuth Token' | | for [Slack](integrations/messengers/slack.md) |
-| SLACK_SIGNING_SECRET * | Slack 'Signing Secret' for verifying incoming interactions | | for [Slack](integrations/messengers/slack.md); existing installations can still use the deprecated 'Verification Token' as described there |
+| SLACK_SIGNING_SECRET * | Slack 'Signing Secret' for verifying incoming interactions | | for [Slack](integrations/messengers/slack.md) |
 | STORAGE_BACKEND | Data [storage](concepts/storage.md) backend: "filesystem" or "s3" | filesystem | - |
 | STORAGE_S3_ACCESS_KEY_ID | Explicit S3 access key ID | | for [s3](concepts/storage.md#s3) storage |
 | STORAGE_S3_BUCKET_NAME * | Existing S3 bucket for persisted data | | for [s3](concepts/storage.md#s3) storage |

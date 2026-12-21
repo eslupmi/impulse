@@ -41,7 +41,7 @@ class TestEnvironmentConfig:
         """Test loading values from environment variables."""
         env_vars = {
             'SLACK_BOT_USER_OAUTH_TOKEN': 'xoxb-test-token',
-            'SLACK_VERIFICATION_TOKEN': 'test-verification',
+            'SLACK_SIGNING_SECRET': 'test-signing-secret',
             'MATTERMOST_ACCESS_TOKEN': 'mm-token',
             'TELEGRAM_BOT_TOKEN': 'tg-token',
             'DATA_PATH': '/custom/data',
@@ -223,6 +223,7 @@ class TestEnvironmentConfig:
 
         assert 'slack_bot_user_oauth_token' not in field_info
         assert 'slack_verification_token' not in field_info
+        assert 'slack_signing_secret' not in field_info
         assert 'data_path' in field_info
         assert 'provider_sync_interval' in field_info
         assert 'cors_allowed_origins' in field_info

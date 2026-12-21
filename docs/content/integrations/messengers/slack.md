@@ -46,9 +46,9 @@
 
 ### Migrate from a verification token
 
-Copy the **Signing Secret** from your app's **Basic Information → App Credentials** into `SLACK_SIGNING_SECRET` on every IMPulse instance and restart them. Keep the **Bot User OAuth Token** and the Interactivity Request URL unchanged. Verify that an incident button works, then remove `SLACK_VERIFICATION_TOKEN` from the environment.
+Copy the **Signing Secret** from your app's **Basic Information → App Credentials** into `SLACK_SIGNING_SECRET` on every IMPulse instance and restart them. Keep the **Bot User OAuth Token** and the Interactivity Request URL unchanged. Remove `SLACK_VERIFICATION_TOKEN` from the environment and verify that an incident button works.
 
-The deprecated token is accepted only when no Signing Secret is configured. With a Signing Secret set, IMPulse requires a valid, recent [Slack signature](https://docs.slack.dev/authentication/verifying-requests-from-slack/) on incoming interactions.
+The deprecated verification token is no longer accepted. IMPulse requires a valid, recent [Slack signature](https://docs.slack.dev/authentication/verifying-requests-from-slack/) on incoming interactions.
 
 ## Configure channels
 
