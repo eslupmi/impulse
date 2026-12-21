@@ -12,7 +12,6 @@ from app.incident.incident import Incident
 from app.logging import logger
 
 _ENV_JINJA = re.compile(r'\{\{[^{}]*\benv\b[^{}]*\}\}')
-_RESPONSE_PREVIEW_BYTES = 1024
 
 
 class Webhook:
@@ -64,16 +63,10 @@ class Webhook:
             
             async with session.post(**request_params) as response:
                 if 400 <= response.status < 500:
-                    try:
-                        body = await response.content.read(_RESPONSE_PREVIEW_BYTES)
-                        preview = body.decode('utf-8', errors='replace')
-                    except (TimeoutError, aiohttp.ClientError):
-                        preview = None
                     logger.warning('Webhook rejected by receiver', extra={
                         'uniq_id': incident.uniq_id if incident else None,
                         'response': response.status,
                         'response_reason': response.reason,
-                        'response_body': preview,
                     })
                 return 'ok', response.status
                 

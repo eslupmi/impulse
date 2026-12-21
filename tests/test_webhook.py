@@ -245,12 +245,12 @@ class TestWebhook:
             assert result == ('ClientError', None)
 
     @pytest.mark.asyncio
-    async def test_push_logs_status_when_error_body_is_unavailable(self, sample_incident, caplog):
+    async def test_push_logs_status_without_reading_error_body(self, sample_incident, caplog):
         with patch('app.webhook.create_client_session') as mock_session_class, \
              patch('app.webhook.RetryClient') as mock_retry_client_class:
             _, response = setup_mock_webhook_with_retry_client(mock_session_class, mock_retry_client_class, 400)
             response.reason = 'Bad Request'
-            response.content.read = AsyncMock(side_effect=aiohttp.ClientPayloadError())
+            response.content.read = AsyncMock()
             webhook = Webhook('https://example.com/webhook')
 
             with caplog.at_level(logging.WARNING, logger='main_logger'):
@@ -260,7 +260,8 @@ class TestWebhook:
         assert record.uniq_id == sample_incident.uniq_id
         assert record.response == 400
         assert record.response_reason == 'Bad Request'
-        assert record.response_body is None
+        response.content.read.assert_not_awaited()
+        assert not hasattr(record, "response_body")
 
     @pytest.mark.asyncio
     async def test_push_with_retry_on_server_errors(self, sample_incident):
@@ -480,22 +481,21 @@ class TestWebhookIntegration:
     """Integration tests for webhook functionality."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(('status', 'body', 'preview', 'attempts'), [
-        pytest.param(200, b'Accepted', None, 1, id='success'),
-        pytest.param(400, b'{"error":"missing field"}', '{"error":"missing field"}', 1, id='bad-request'),
-        pytest.param(401, b'Invalid credentials', 'Invalid credentials', 1, id='unauthorized'),
-        pytest.param(404, b'Unknown webhook', 'Unknown webhook', 1, id='not-found'),
-        pytest.param(422, b'Invalid value: \xff' + b'x' * 2000, 'Invalid value: \ufffd' + 'x' * 1008, 1,
-                     id='long-body-with-invalid-utf8'),
-        pytest.param(429, b'', '', 1, id='rate-limited-with-empty-body'),
-        pytest.param(503, b'Unavailable', None, 3, id='server-error'),
+    @pytest.mark.parametrize(('status', 'attempts'), [
+        pytest.param(200, 1, id='success'),
+        pytest.param(400, 1, id='bad-request'),
+        pytest.param(401, 1, id='unauthorized'),
+        pytest.param(404, 1, id='not-found'),
+        pytest.param(422, 1, id='unprocessable-content'),
+        pytest.param(429, 1, id='rate-limited'),
+        pytest.param(503, 3, id='server-error'),
     ])
-    async def test_push_logs_http_client_errors(self, aiohttp_server, caplog, status, body, preview, attempts):
+    async def test_push_logs_http_client_errors(self, aiohttp_server, caplog, status, attempts):
         requests = []
 
         async def handle_webhook(request):
             requests.append(request.method)
-            return web.Response(status=status, body=body)
+            return web.Response(status=status, body=b'private-response-body ' + b'x' * 2000)
 
         app = web.Application()
         app.router.add_post('/webhook', handle_webhook)
@@ -506,14 +506,15 @@ class TestWebhookIntegration:
             assert await webhook.push() == ('ok', status)
 
         assert requests == ['POST'] * attempts
-        if preview is None:
+        if not 400 <= status < 500:
             assert not caplog.records
         else:
             record, = caplog.records
             assert record.levelno == logging.WARNING
             assert record.response == status
             assert record.response_reason
-            assert record.response_body == preview
+            assert 'response_body' not in record.__dict__
+            assert 'private-response-body' not in str(record.__dict__)
             assert 'example-secret' not in str(record.__dict__)
 
     @pytest.mark.asyncio
