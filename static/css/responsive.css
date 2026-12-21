@@ -255,10 +255,15 @@
     height: 20px;
 }
 
+.alert-status-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .alert-header .alert-freeze-btn {
     width: 20px;
     height: 20px;
-    margin-left: auto;
 }
 
 .generator-link {
