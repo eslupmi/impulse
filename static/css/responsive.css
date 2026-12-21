@@ -244,21 +244,33 @@
 }
 
 .alert-header {
-    display: flex;
+    display: grid;
+    /* Equal side columns keep the time centered whatever the width of the status group and the link */
+    grid-template-columns: 1fr auto 1fr;
     gap: 16px;
     font-size: 14px;
     color: var(--fg-primary);
     margin-bottom: 20px;
     border-bottom: 1.3px solid var(--incident-content-border-color);
-    justify-content: space-between;
     align-items: center;
     height: 20px;
 }
 
 .alert-status-group {
+    grid-column: 1;
+    justify-self: start;
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.alert-header .time-wrapper {
+    grid-column: 2;
+}
+
+.alert-header .generator-link {
+    grid-column: 3;
+    justify-self: end;
 }
 
 .alert-header .alert-freeze-btn {
