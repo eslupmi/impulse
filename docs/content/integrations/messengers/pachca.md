@@ -1,7 +1,10 @@
 # Pachca
 
 !!! warning "Limitations"
-    See [Messenger Comparison](../../concepts/messengers.md) and [Pachca specifics](#pachca-specifics)
+    See [Messenger Comparison](../../concepts/messengers.md)
+
+    - **Group tag names without spaces.** Pachca reads a mention only up to the first space, so a tag named `db team` is not mentioned, and if a tag named `db` exists, that tag and its members are notified instead.
+    - **No profile links.** Pachca documents no URL for a user's profile, so on the [Maintenance](../../concepts/maintenance.md) page the owner's name is shown as plain text, not as a link.
 
 ## Create a bot
 
@@ -48,15 +51,6 @@ Users log in to the IMPulse UI with their Pachca account. Only users listed in [
 3. Users mentioned in `messenger.chains`[↰](../../config_file.md#messengerchains) should be added to their respective chats.
 
 4. We recommend muting incident chats for everyone except mentions to reduce noise.
-
-## Pachca specifics
-
-- **Threads.** The incident message is posted to the chat; escalation notifications and status updates go to its thread.
-- **Buttons.** **Take It** / **Release**, **Freeze** (with the period menu) / **Unfreeze** and 📌 (create a [task](../task_management/jira.md)) are message buttons. After a click IMPulse updates the incident message.
-- **Users** are mentioned as `@nickname`. Users' timezones are used for the [Freeze](../../concepts/incident.md#freeze) delay.
-- **Groups** are Pachca group tags, mentioned as `@<tag name>`. Use tag names without spaces: Pachca reads a mention only up to the first space, so a tag named `db team` is not mentioned, and if a tag named `db` exists, that tag and its members are notified instead.
-- **Profile links.** Pachca documents no URL for a user's profile, so on the [Maintenance](../../concepts/maintenance.md) page the owner's name is shown as plain text, not as a link.
-- **Rate limits.** IMPulse sends no more than 4 requests per second to Pachca. Pachca also limits messages per chat per day, see [API limits](https://dev.pachca.com/api/limits).
 
 ## Get channel ID
 
