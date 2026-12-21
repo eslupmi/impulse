@@ -40,9 +40,15 @@
     - use "Bot User OAuth Token" as ENV `SLACK_BOT_USER_OAUTH_TOKEN`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
 3. In **Basic Information** section:
     - in the **App Credentials** subsection:
-        - use "Verification Token" as ENV `SLACK_VERIFICATION_TOKEN`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
+        - use "Signing Secret" as ENV `SLACK_SIGNING_SECRET`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
     - in **Display Information** subsection:
         - you can set [our logo](https://github.com/eslupmi/site/blob/main/static/logo.png?raw=true) as **App icon**
+
+### Migrate from a verification token
+
+Copy the **Signing Secret** from your app's **Basic Information → App Credentials** into `SLACK_SIGNING_SECRET` on every IMPulse instance and restart them. Keep the **Bot User OAuth Token** and the Interactivity Request URL unchanged. Verify that an incident button works, then remove `SLACK_VERIFICATION_TOKEN` from the environment.
+
+The deprecated token is accepted only when no Signing Secret is configured. With a Signing Secret set, IMPulse requires a valid, recent [Slack signature](https://docs.slack.dev/authentication/verifying-requests-from-slack/) on incoming interactions.
 
 ## Configure channels
 

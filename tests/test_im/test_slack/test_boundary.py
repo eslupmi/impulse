@@ -152,7 +152,10 @@ async def test_signing_secret_disallows_unsigned_token_fallback():
     assert result.status_code == 401
 
 
-def test_http_route_passes_raw_bytes_to_provider_and_returns_ack(runtime):
+def test_http_route_requires_signatures_and_preserves_raw_body(runtime, monkeypatch):
+    secret = 'fixture-signing-secret'
+    monkeypatch.setenv('SLACK_SIGNING_SECRET', secret)
+    monkeypatch.delenv('SLACK_VERIFICATION_TOKEN')
     messenger = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
     app = FastAPI()
     app.state.messenger = messenger
@@ -160,15 +163,26 @@ def test_http_route_passes_raw_bytes_to_provider_and_returns_ack(runtime):
     app.state.queue = Mock()
     app.state.route = Mock()
     app.include_router(create_router(''))
+    body = request(callback()).body
+    timestamp = str(int(time.time()))
+    content_type = {'Content-Type': 'application/x-www-form-urlencoded'}
+
+    def signed_headers(raw_body):
+        signature = hmac.new(
+            secret.encode(), b'v0:' + timestamp.encode() + b':' + raw_body, hashlib.sha256,
+        ).hexdigest()
+        return {**content_type, 'X-Slack-Request-Timestamp': timestamp, 'X-Slack-Signature': f'v0={signature}'}
+
     with TestClient(app) as client:
-        result = client.post(
-            '/app', content=request(callback()).body, headers={'Content-Type': 'application/x-www-form-urlencoded'}
-        )
+        assert client.post('/app', content=body, headers=content_type).status_code == 401
+        app.state.incidents.get_by_ts.assert_not_called()
+
+        result = client.post('/app', content=body, headers=signed_headers(body))
         assert result.status_code == 200
         assert result.json() == {'text': 'original'}
-        result = client.post(
-            '/app', content=b'payload=broken', headers={'Content-Type': 'application/x-www-form-urlencoded'}
-        )
+
+        malformed = b'payload=broken'
+        result = client.post('/app', content=malformed, headers=signed_headers(malformed))
         assert result.status_code == 400
     app.state.incidents.get_by_ts.assert_called_once_with(ts='123.456', channel_id='C1')
 
