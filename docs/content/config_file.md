@@ -702,7 +702,7 @@ Below are all the configuration options supported by IMPulse.
     !!! note ""
         IMPulse uses [jinja2 templates](https://pypi.org/project/Jinja2/) to set messages format. And you can modify it.
 
-        Incident message contains three parts ([picture](concepts/incident.md#messages-structure)). Default template files for theese parts is [here](https://github.com/DiTsi/impulse/tree/develop/templates). You can copy the default templates, modify them, and specify custom paths.
+        Incident message contains three parts ([picture](concepts/incident.md#messages-structure)). Default template files for theese parts is [here](https://github.com/eslupmi/impulse/tree/develop/templates). You can copy the default templates, modify them, and specify custom paths.
 
         Messages posted into the incident thread use separate templates that are not configured here (see [thread messages](concepts/templates.md#thread-messages)).
 

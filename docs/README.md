@@ -40,10 +40,11 @@ Where to put the attribute:
     {: edition="enterprise" }
     ```
 
-- list item: at the end of the item
+- list item: on the line right after it, indented like the item text
 
     ```markdown
-    - `if` - step condition {: edition="enterprise" }
+    - `if` - step condition
+      {: edition="enterprise" }
     ```
 
 - block of several paragraphs, lists or code without a heading of its own (it does not

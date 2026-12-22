@@ -49,13 +49,26 @@
     ```bash
     mkdir impulse impulse/config impulse/data
     cd impulse
-    wget -O docker-compose.yml https://raw.githubusercontent.com/DiTsi/impulse/develop/examples/docker-compose.yml
-    wget -O config/impulse.yml https://raw.githubusercontent.com/DiTsi/impulse/develop/examples/impulse.slack.yml
+    wget -O docker-compose.yml https://raw.githubusercontent.com/eslupmi/impulse/develop/examples/docker-compose.yml
+    wget -O config/impulse.yml https://raw.githubusercontent.com/eslupmi/impulse/develop/examples/impulse.slack.yml
     ```
+
+    !!! enterprise ""
+        The Enterprise edition uses the `ghcr.io/eslupmi/impulse-ee` image. In `docker-compose.yml`, replace the image:
+
+        ```yaml
+        services:
+          app:
+            image: ghcr.io/eslupmi/impulse-ee:<release_tag>
+        ```
+
+    !!! warning ""
+
+        Don't forget to replace `<release_tag>` in `docker-compose.yml` to one of the [release tags](https://github.com/eslupmi/impulse/releases).
 
 === "Python"
 
-    Use the last `<release_tag>` from [here](https://github.com/DiTsi/impulse/releases) and run:
+    Use the last `<release_tag>` from [here](https://github.com/eslupmi/impulse/releases) and run:
 
     ```bash
     git clone --branch <release_tag> --single-branch https://github.com/eslupmi/impulse.git impulse
@@ -64,9 +77,8 @@
     cp examples/env.slack .env
     ```
 
-    !!! warning ""
-
-        Don't forget to replace `<release_tag>` in `docker-compose.yml` to one of the [release tags](https://github.com/DiTsi/impulse/releases).
+    The Enterprise edition is available as a [Docker](#3-get-impulse) image only.
+    {: edition="enterprise" }
 
 ## 4. Configure IMPulse
 
