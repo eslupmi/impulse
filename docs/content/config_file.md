@@ -249,6 +249,9 @@ Below are all the configuration options supported by IMPulse.
 
         `wait`, which delays the execution of the next notification. Its format is similar to the [sleep](https://www.gnu.org/software/coreutils/manual/html_node/sleep-invocation.html) utility format, but it does not support floats or combined expressions like `1m 3s`. Valid units: `s` (seconds), `m` (minutes), `h` (hours), `d` (days).
 
+        Any step can have a [condition](#stepif) in the `if` key: the step runs only for incidents whose labels match it.
+        {: edition="enterprise" }
+
 - **examples:**
 
     ```yaml
@@ -269,6 +272,47 @@ Below are all the configuration options supported by IMPulse.
 
 - **description:** a basic escalation chain. It starts executing when an incident is created.
 - **type:** list
+- **details:**
+
+    !!! enterprise ""
+        **&lt;step&gt;.if**
+        {: #stepif }
+
+        - **description:** condition for running the step. The step runs only when the incident labels match the condition, otherwise it is skipped
+        - **type:** string
+        - **allowed values:** `label == 'value'` or `label != 'value'`, the value in single or double quotes
+
+        The condition is compared with the common labels of the incident (`commonLabels` of the alert payload). A label that the incident does not have is an empty string, so `team != 'db'` is true for an incident without the `team` label.
+
+        A condition holds one comparison: `and` and `or` are not supported. To combine conditions, put a condition on a `chain` step and more conditions on the steps of the nested escalation chain. A condition on a `chain` step applies to the whole nested escalation chain.
+
+        Conditions are checked when the escalation chain of the incident starts.
+
+        The `if` key works in the steps of every escalation chain type: simple escalation chains, `steps` of [schedule](#schedule-chains) escalation chains, `default_steps` and event descriptions of [cloud](#cloud-chains) escalation chains, and [UI](#ui-chains) escalation chains (the **Run if (optional)** field of a step).
+
+        An invalid condition is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed. The Community edition rejects escalation chains with the `if` key the same way.
+
+        ```yaml
+        # Critical incidents get a call and the CTO, others get more time to react
+        messenger:
+          chains:
+            devops:
+              - user: Dmitry
+              - if: severity != 'critical'
+                wait: 10m
+              - if: severity == 'critical'
+                wait: 3m
+              - if: severity == 'critical'
+                webhook: Dmitry_call
+              - user: Dmitry_s_boss
+              - if: severity == 'critical'
+                chain: management
+            management:
+              - wait: 15m
+              - if: team != 'internal'
+                user: CTO
+        ```
+
 - **examples:**
 
     ```yaml
@@ -529,6 +573,9 @@ Below are all the configuration options supported by IMPulse.
 
         UI escalation chains older than [incident.timeouts.closed](#incidenttimeoutsclosed) are deleted.
 
+        Each step in the editor has a **Run if (optional)** field for a step [condition](#stepif).
+        {: edition="enterprise" }
+
 ##### &lt;chain&gt;.type *
 
 - **description:** escalation chain type
@@ -655,7 +702,7 @@ Below are all the configuration options supported by IMPulse.
     !!! note ""
         IMPulse uses [jinja2 templates](https://pypi.org/project/Jinja2/) to set messages format. And you can modify it.
 
-        Incident message contains three parts ([picture](concepts/incident.md#messages-structure)). Default template files for theese parts is [here](https://github.com/DiTsi/impulse/tree/develop/templates). You can copy the default templates, modify them, and specify custom paths.
+        Incident message contains three parts ([picture](concepts/incident.md#messages-structure)). Default template files for theese parts is [here](https://github.com/eslupmi/impulse/tree/develop/templates). You can copy the default templates, modify them, and specify custom paths.
 
         Messages posted into the incident thread use separate templates that are not configured here (see [thread messages](concepts/templates.md#thread-messages)).
 
