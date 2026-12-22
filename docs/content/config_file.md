@@ -547,7 +547,7 @@ Below are all the configuration options supported by IMPulse.
 ### messenger.groups
 
 - **available in:** `mattermost`, `slack`, `pachca` only
-- **description:** Messenger groups. In Pachca these are group tags; use tag names without spaces
+- **description:** Messenger groups
 - **type:** dict
 - **details:**
     
@@ -580,7 +580,7 @@ Below are all the configuration options supported by IMPulse.
 ### messenger.impulse_address *
 
 - **available in:** `mattermost`, `telegram`, `pachca` only
-- **description:** IMPulse address for button callbacks. Telegram supported only HTTPS. Pachca: IMPulse registers `<impulse_address>/app` as the bot's webhook on startup. Include `HTTP_PREFIX`[↰](envs.md) if set.
+- **description:** IMPulse address for button callbacks. Telegram supported only HTTPS. Include `HTTP_PREFIX`[↰](envs.md) if set.
 - **type:** string
 
 ### messenger.users *
