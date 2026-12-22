@@ -328,7 +328,7 @@ async def _supervise_primary(fastapi_app: FastAPI, file_lock: FileLock | S3Lock)
             raise error
 
 
-async def _maintain_primary(shutdown_event, file_lock, fastapi_app):
+async def _maintain_primary(shutdown_event, file_lock, fastapi_app) -> None:
     while not shutdown_event.is_set():
         if fastapi_app.state.is_standby:
             await file_lock.wait_for_unlock()
