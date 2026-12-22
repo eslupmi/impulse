@@ -1,10 +1,12 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from importlib import import_module
 
 from fastapi import FastAPI
 
 from app.config.config import get_config
+from app.edition import EDITION
 from app.file_lock import FileLock
 from app.im.chain.ui_chains_store import ui_chains_store
 from app.im.channel_manager import ChannelManager
@@ -26,6 +28,8 @@ from app.storage import S3Storage, S3StorageError, get_storage
 from app.ui.authentication.cleanup_sessions import run_session_cleanup
 from app.ui.websocket import incident_ws
 from app.webhook import generate_webhooks
+
+edition_lifespan = import_module(f'{EDITION}.app.lifespan').lifespan
 
 
 async def _acquire_primary_lock(file_lock: FileLock | S3Lock, *, startup: bool) -> bool:
@@ -300,7 +304,8 @@ async def lifespan(fastapi_app: FastAPI):
     ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
 
     try:
-        yield
+        async with edition_lifespan(fastapi_app):
+            yield
     finally:
         shutdown_event.set()
         ownership_task.cancel()

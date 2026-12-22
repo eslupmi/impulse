@@ -15,6 +15,7 @@ def test_startup_warns_about_deprecated_cors_setting(monkeypatch, caplog):
         patch('app.lifespan.setup_sighup_handler'),
         patch('app.lifespan._start_server'),
         patch('app.lifespan._maintain_primary'),
+        patch('app.lifespan.edition_lifespan'),
         TestClient(FastAPI(lifespan=lifespan)),
     ):
         assert ('main_logger', logging.WARNING, message) in caplog.record_tuples
