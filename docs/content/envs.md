@@ -28,6 +28,8 @@ Environment variables are created in `.env` file for python installation or in `
 | LOG_LEVEL | Log [level](https://docs.python.org/3/library/logging.html#logging-levels) | INFO | - |
 | MATTERMOST_ACCESS_TOKEN * | Mattermost 'Access Token' | | for [Mattermost](integrations/messengers/mattermost.md) |
 | NO_PROXY | Comma-separated hosts that bypass the proxy<br/> | | - |
+| PACHCA_BOT_TOKEN * | Pachca bot 'API' token | | for [Pachca](integrations/messengers/pachca.md) |
+| PACHCA_SIGNING_SECRET * | Pachca bot outgoing webhook 'Signing secret' | | for [Pachca](integrations/messengers/pachca.md) |
 | SLACK_BOT_USER_OAUTH_TOKEN * | Slack 'Bot User OAuth Token' | | for [Slack](integrations/messengers/slack.md) |
 | SLACK_VERIFICATION_TOKEN * | Slack 'Verification Token' | | for [Slack](integrations/messengers/slack.md) |
 | STORAGE_BACKEND | Data [storage](concepts/storage.md) backend: "filesystem" or "s3" | filesystem | - |

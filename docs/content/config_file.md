@@ -218,6 +218,13 @@ Below are all the configuration options supported by IMPulse.
             incidents_default: {id: -1003748296152}
         ```
 
+    === "Pachca"
+        ```yaml
+        messenger:
+          channels:
+            incidents_default: {id: 334}
+        ```
+
 ### messenger.chains
 
 - **description:** escalation chains (policies) - notification sequences for incident escalation. Referenced in the [route](#route) section to determine which escalation chains apply to which incidents.
@@ -539,13 +546,13 @@ Below are all the configuration options supported by IMPulse.
 
 ### messenger.groups
 
-- **available in:** `mattermost`, `slack` only
+- **available in:** `mattermost`, `slack`, `pachca` only
 - **description:** Messenger groups
 - **type:** dict
 - **details:**
     
     !!! note ""
-        Instructions how to get groups `id`: [Slack](integrations/messengers/slack.md#get-group-id), [Mattermost](integrations/messengers/mattermost.md#get-group-id)
+        Instructions how to get groups `id`: [Slack](integrations/messengers/slack.md#get-group-id), [Mattermost](integrations/messengers/mattermost.md#get-group-id), [Pachca](integrations/messengers/pachca.md#get-group-id)
 
 - **examples:**
 
@@ -563,9 +570,16 @@ Below are all the configuration options supported by IMPulse.
             devops_group: {id: ic8pft3ac7rjrd9eopxp4kc7qy}
         ```
 
+    === "Pachca"
+        ```yaml
+        messenger:
+          groups:
+            devops_group: {id: 9111}
+        ```
+
 ### messenger.impulse_address *
 
-- **available in:** `mattermost`, `telegram` only
+- **available in:** `mattermost`, `telegram`, `pachca` only
 - **description:** IMPulse address for button callbacks. Telegram supported only HTTPS. Include `HTTP_PREFIX`[↰](envs.md) if set.
 - **type:** string
 
@@ -573,12 +587,12 @@ Below are all the configuration options supported by IMPulse.
 
 - **description:** users declaration. Defines users used in escalation [chains](#messengerchains) for direct notifications.
 - **type:** dict
-- **structure:** each user entry requires an `id`: a non-empty string for Slack/Mattermost or an integer for Telegram. Boolean IDs are invalid. Telegram also accepts numeric strings.
+- **structure:** each user entry requires an `id`: a non-empty string for Slack/Mattermost, an integer for Telegram or a positive integer for Pachca. Boolean IDs are invalid. Telegram also accepts numeric strings.
 - **profile data:** the user key is the local alias. Display names and platform usernames are fetched from the messenger; configured `name` and `username` fields are ignored.
 - **details:**
     
     !!! note ""
-        Instructions how to find users `id`: [Slack](./integrations/messengers/slack.md#get-user-id), [Mattermost](./integrations/messengers/mattermost.md#get-user-id), [Telegram](./integrations/messengers/telegram.md#get-user-id)
+        Instructions how to find users `id`: [Slack](./integrations/messengers/slack.md#get-user-id), [Mattermost](./integrations/messengers/mattermost.md#get-user-id), [Telegram](./integrations/messengers/telegram.md#get-user-id), [Pachca](./integrations/messengers/pachca.md#get-user-id)
 
 - **examples:**
 
@@ -601,6 +615,13 @@ Below are all the configuration options supported by IMPulse.
         messenger:
           users:
             Dmitry: {id: 482913726}
+        ```
+
+    === "Pachca"
+        ```yaml
+        messenger:
+          users:
+            Dmitry: {id: 12}
         ```
 
 ### messenger.user_groups
@@ -683,6 +704,7 @@ Below are all the configuration options supported by IMPulse.
     - `slack` - Slack messenger
     - `mattermost` - Mattermost messenger
     - `telegram` - Telegram messenger
+    - `pachca` - Pachca messenger
     - `none` - disable messenger integration
 
 ## route *
