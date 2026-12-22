@@ -288,7 +288,6 @@ async def lifespan(fastapi_app: FastAPI):
         storage.check_owned = file_lock.check_owned
     else:
         file_lock = FileLock()
-    shutdown_event = asyncio.Event()
 
     fastapi_app.state.file_lock = file_lock
     fastapi_app.state.is_standby = True
@@ -301,18 +300,10 @@ async def lifespan(fastapi_app: FastAPI):
     fastapi_app.state.maintenance_manager = None
 
     await _start_server(fastapi_app, file_lock)
-    ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
-
     try:
-        async with edition_lifespan(fastapi_app):
+        async with edition_lifespan(fastapi_app), _supervise_primary(fastapi_app, file_lock):
             yield
     finally:
-        shutdown_event.set()
-        ownership_task.cancel()
-        try:
-            await ownership_task
-        except asyncio.CancelledError:
-            pass
         was_primary = fastapi_app.state.queue_manager is not None or fastapi_app.state.messenger is not None
         fastapi_app.state.is_standby = True
         STATUS.set(0)
@@ -321,6 +312,20 @@ async def lifespan(fastapi_app: FastAPI):
             logger.info('Shutdown complete')
         else:
             logger.info('Shutting down standby server')
+
+
+@asynccontextmanager
+async def _supervise_primary(fastapi_app: FastAPI, file_lock: FileLock | S3Lock):
+    shutdown_event = asyncio.Event()
+    ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
+    try:
+        yield
+    finally:
+        shutdown_event.set()
+        ownership_task.cancel()
+        error, = await asyncio.gather(ownership_task, return_exceptions=True)
+        if isinstance(error, Exception):
+            raise error
 
 
 async def _maintain_primary(shutdown_event, file_lock, fastapi_app):

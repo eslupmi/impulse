@@ -415,6 +415,39 @@ class TestMainApplication:
         mock_app_dependencies['file_lock'].acquire_lock.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_shutdown_stops_takeover_before_edition_cleanup(self, mock_app_dependencies):
+        lock = mock_app_dependencies['file_lock']
+        lock.is_locked.return_value = True
+        waiting = asyncio.Event()
+        unlocked = asyncio.Event()
+        exiting = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def wait_for_unlock():
+            waiting.set()
+            await unlocked.wait()
+
+        @asynccontextmanager
+        async def delayed_exit(app):
+            yield
+            exiting.set()
+            await finish.wait()
+
+        async def standby():
+            async with main.lifespan(FastAPI()):
+                await waiting.wait()
+
+        lock.wait_for_unlock.side_effect = wait_for_unlock
+        with patch('app.lifespan.edition_lifespan', delayed_exit):
+            async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+                group.create_task(standby())
+                await exiting.wait()
+                unlocked.set()
+                await asyncio.sleep(0)
+                finish.set()
+        lock.acquire_lock.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_filesystem_standby_promotes_without_lease_checks(self, mock_app_dependencies, edition_events):
         from fastapi import FastAPI
 
