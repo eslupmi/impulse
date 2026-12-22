@@ -7,7 +7,7 @@ import logging
 import os
 import subprocess
 import sys
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 import main
 from app.config.environment import EnvironmentConfig
+from app.edition import EDITION
 from app.s3_lock import S3Lock
 from app.storage import S3Storage, S3StorageError
 
@@ -55,8 +56,35 @@ def test_invalid_environment_logs_one_sanitized_error(args, env, field):
     assert 'private-env-value' not in line
 
 
+@pytest.mark.asyncio
+@pytest.mark.skipif(EDITION != 'community', reason='Community lifecycle')
+async def test_community_lifespan_does_not_start_background_work():
+    from app.lifespan import edition_lifespan
+    from community.app.lifespan import lifespan as community_lifespan
+
+    assert edition_lifespan is community_lifespan
+    tasks = asyncio.all_tasks()
+    async with edition_lifespan(FastAPI()):
+        assert asyncio.all_tasks() == tasks
+
+
 class TestMainApplication:
     """Test cases for the main FastAPI application."""
+
+    @pytest.fixture(autouse=True)
+    def edition_events(self):
+        events = []
+
+        @asynccontextmanager
+        async def record(app):
+            events.append(('enter', app.state.is_standby))
+            try:
+                yield
+            finally:
+                events.append(('exit', app.state.is_standby))
+
+        with patch('app.lifespan.edition_lifespan', record):
+            yield events
 
     @pytest.fixture
     def mock_app_dependencies(self):
@@ -277,7 +305,7 @@ class TestMainApplication:
         mock_app_dependencies['file_lock'].release_lock.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_reload_preserves_session_cleanup_task(self, mock_app_dependencies):
+    async def test_reload_preserves_session_cleanup_task(self, mock_app_dependencies, edition_events):
         from fastapi import FastAPI
 
         from app.lifespan import _cleanup_application_objects, create_main_objects
@@ -289,12 +317,14 @@ class TestMainApplication:
             await asyncio.sleep(0)
             await _cleanup_application_objects(app, reload=True)
             await create_main_objects(app, reload=True)
+            assert edition_events == [('enter', False)]
             assert app.state.session_cleanup_task is cleanup_task
             assert not cleanup_task.done()
             mock_app_dependencies['session_cleanup'].assert_awaited_once_with(
                 app.state.auth_manager.session_store,
             )
         assert cleanup_task.cancelled()
+        assert edition_events == [('enter', False), ('exit', False)]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize('operation,error', [
@@ -385,7 +415,40 @@ class TestMainApplication:
         mock_app_dependencies['file_lock'].acquire_lock.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_filesystem_standby_promotes_without_lease_checks(self, mock_app_dependencies):
+    async def test_shutdown_stops_takeover_before_edition_cleanup(self, mock_app_dependencies):
+        lock = mock_app_dependencies['file_lock']
+        lock.is_locked.return_value = True
+        waiting = asyncio.Event()
+        unlocked = asyncio.Event()
+        exiting = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def wait_for_unlock():
+            waiting.set()
+            await unlocked.wait()
+
+        @asynccontextmanager
+        async def delayed_exit(app):
+            yield
+            exiting.set()
+            await finish.wait()
+
+        async def standby():
+            async with main.lifespan(FastAPI()):
+                await waiting.wait()
+
+        lock.wait_for_unlock.side_effect = wait_for_unlock
+        with patch('app.lifespan.edition_lifespan', delayed_exit):
+            async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+                group.create_task(standby())
+                await exiting.wait()
+                unlocked.set()
+                await asyncio.sleep(0)
+                finish.set()
+        lock.acquire_lock.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_filesystem_standby_promotes_without_lease_checks(self, mock_app_dependencies, edition_events):
         from fastapi import FastAPI
 
         lock = mock_app_dependencies['file_lock']
@@ -414,6 +477,7 @@ class TestMainApplication:
             )
         lock.release_lock.assert_awaited_once()
         assert cleanup_task.cancelled()
+        assert edition_events == [('enter', True), ('exit', False)]
 
     @pytest.mark.asyncio
     async def test_s3_startup_loses_ownership_before_queue_starts(self, mock_app_dependencies):

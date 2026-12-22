@@ -1,10 +1,12 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from importlib import import_module
 
 from fastapi import FastAPI
 
 from app.config.config import get_config
+from app.edition import EDITION
 from app.file_lock import FileLock
 from app.im.chain.ui_chains_store import ui_chains_store
 from app.im.channel_manager import ChannelManager
@@ -26,6 +28,8 @@ from app.storage import S3Storage, S3StorageError, get_storage
 from app.ui.authentication.cleanup_sessions import run_session_cleanup
 from app.ui.websocket import incident_ws
 from app.webhook import generate_webhooks
+
+edition_lifespan = import_module(f'{EDITION}.app.lifespan').lifespan
 
 
 async def _acquire_primary_lock(file_lock: FileLock | S3Lock, *, startup: bool) -> bool:
@@ -284,7 +288,6 @@ async def lifespan(fastapi_app: FastAPI):
         storage.check_owned = file_lock.check_owned
     else:
         file_lock = FileLock()
-    shutdown_event = asyncio.Event()
 
     fastapi_app.state.file_lock = file_lock
     fastapi_app.state.is_standby = True
@@ -297,17 +300,10 @@ async def lifespan(fastapi_app: FastAPI):
     fastapi_app.state.maintenance_manager = None
 
     await _start_server(fastapi_app, file_lock)
-    ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
-
     try:
-        yield
+        async with edition_lifespan(fastapi_app), _supervise_primary(fastapi_app, file_lock):
+            yield
     finally:
-        shutdown_event.set()
-        ownership_task.cancel()
-        try:
-            await ownership_task
-        except asyncio.CancelledError:
-            pass
         was_primary = fastapi_app.state.queue_manager is not None or fastapi_app.state.messenger is not None
         fastapi_app.state.is_standby = True
         STATUS.set(0)
@@ -318,7 +314,21 @@ async def lifespan(fastapi_app: FastAPI):
             logger.info('Shutting down standby server')
 
 
-async def _maintain_primary(shutdown_event, file_lock, fastapi_app):
+@asynccontextmanager
+async def _supervise_primary(fastapi_app: FastAPI, file_lock: FileLock | S3Lock):
+    shutdown_event = asyncio.Event()
+    ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
+    try:
+        yield
+    finally:
+        shutdown_event.set()
+        ownership_task.cancel()
+        error, = await asyncio.gather(ownership_task, return_exceptions=True)
+        if isinstance(error, Exception):
+            raise error
+
+
+async def _maintain_primary(shutdown_event, file_lock, fastapi_app) -> None:
     while not shutdown_event.is_set():
         if fastapi_app.state.is_standby:
             await file_lock.wait_for_unlock()
