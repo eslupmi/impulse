@@ -29,6 +29,7 @@ extra:
     property: G-LL3R99ZZGW
 markdown_extensions:
   - admonition
+  - attr_list
   - pymdownx.details
   - toc:
       permalink: true
@@ -63,6 +64,7 @@ nav:
     - development/release.md
 - IMPULSE SERVER:
   - installation.md
+  - editions.md
   - Configuration:
     - envs.md
     - impulse.yml: config_file.md
