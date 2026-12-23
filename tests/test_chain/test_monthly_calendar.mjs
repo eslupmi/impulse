@@ -35,6 +35,12 @@ function expand(start, through, repeatEnd = null) {
     return expandRecurringEvents([shift('monthly', start, repeatEnd)], date(start, 0), date(through, 23));
 }
 
+function fetchEvents(source, range) {
+    let events;
+    source(range, result => { events = result; });
+    return events;
+}
+
 for (const [start, ...expected] of [
     ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30'],
     ['2028-01-31', '2028-02-29', '2028-03-31', '2028-04-30'],
@@ -126,11 +132,6 @@ test('week and month request their own ranges from the current chain snapshot', 
     applyServerChains([shift('monthly', '2026-12-31')]);
     const weekRange = {start: date('2052-02-26'), end: date('2052-03-04')};
     const monthRange = {start: date('2052-03-01'), end: date('2052-04-01')};
-    function fetchEvents(source, range) {
-        let events;
-        source(range, result => { events = result; });
-        return events;
-    }
     const [leapDay] = fetchEvents(week, weekRange);
     assert.equal(leapDay.start, date('2052-02-29').toISOString());
     assert.equal(leapDay.editable, false);
