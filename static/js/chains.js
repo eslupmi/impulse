@@ -39,12 +39,13 @@ function daysInMonth(year, month) {
     return new Date(year, month, 0).getDate();
 }
 
+// A DST gap can shift one occurrence. Anchor later months and years to the original local time.
 function getNextMonthly(baseStart, currentStart) {
     const year = currentStart.getMonth() === 11 ? currentStart.getFullYear() + 1 : currentStart.getFullYear();
     const month = currentStart.getMonth() === 11 ? 0 : currentStart.getMonth() + 1;
     const day = Math.min(baseStart.getDate(), daysInMonth(year, month + 1));
     return new Date(year, month, day,
-        currentStart.getHours(), currentStart.getMinutes(), currentStart.getSeconds(), currentStart.getMilliseconds());
+        baseStart.getHours(), baseStart.getMinutes(), baseStart.getSeconds(), baseStart.getMilliseconds());
 }
 
 function getNextYearly(baseStart, currentStart) {
@@ -56,7 +57,7 @@ function getNextYearly(baseStart, currentStart) {
         day = 28;
     }
     return new Date(year, month, day,
-        currentStart.getHours(), currentStart.getMinutes(), currentStart.getSeconds(), currentStart.getMilliseconds());
+        baseStart.getHours(), baseStart.getMinutes(), baseStart.getSeconds(), baseStart.getMilliseconds());
 }
 
 function getNextOccurrenceStart(baseStart, currentStart, repeat) {

@@ -149,3 +149,43 @@ test('drag overlap checks include originals beyond the loaded view and exclude t
     assert.equal(countOverlappingEvents(date('2027-01-03'), date('2027-01-03', 12)), 2);
     assert.equal(countOverlappingEvents(date('2027-01-03'), date('2027-01-03', 12), first.id), 1);
 });
+
+test('a spring-forward gap does not change later shifts across calendar ranges', t => {
+    const originalTZ = process.env.TZ;
+    t.after(() => {
+        if (originalTZ === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTZ;
+    });
+    process.env.TZ = 'America/New_York';
+
+    // 02:30 is normalized to 03:30 on March 14, 2027 only.
+    const monthly = {
+        id: 'shift', repeat: 'monthly', start: '2027-01-14T07:30:00Z', end: '2027-01-14T08:30:00Z',
+    };
+    const month = [new Date('2027-04-01T04:00Z'), new Date('2027-05-01T04:00Z')];
+    const week = [new Date('2027-04-12T04:00Z'), new Date('2027-04-19T04:00Z')];
+    for (const repeatEnd of [null, '2027-04-14T07:45Z']) {
+        const series = {...monthly, repeatEnd};
+        const april = expandRecurringEvents([series], ...month);
+        assert.deepEqual(april, expandRecurringEvents([series], ...week));
+        assert.deepEqual(april.map(event => event.start), ['2027-04-14T06:30:00.000Z']);
+        assert.equal(april[0].end, '2027-04-14T07:30:00.000Z');
+        assert.equal(april[0].isLastOccurrence, !!repeatEnd);
+
+        const sequence = expandRecurringEvents([series], new Date(series.start), month[1]);
+        assert.equal(sequence[0].isOriginal, true);
+        assert.equal(sequence[2].start, '2027-03-14T07:30:00.000Z');
+        assert.equal(sequence[2].isLastOccurrence, false);
+        assert.deepEqual(sequence[3], april[0]);
+    }
+
+    const yearly = {
+        id: 'shift', repeat: 'yearly', start: '2026-03-14T06:30:00Z', end: '2026-03-14T07:30:00Z',
+    };
+    const through = new Date('2028-03-20T04:00Z');
+    const events = expandRecurringEvents([yearly], new Date(yearly.start), through);
+    assert.deepEqual(events.map(event => event.start), [
+        yearly.start, '2027-03-14T07:30:00.000Z', '2028-03-14T06:30:00.000Z',
+    ]);
+    assert.deepEqual(expandRecurringEvents([yearly], new Date('2028-03-13T04:00Z'), through), [events[2]]);
+});
