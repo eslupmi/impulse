@@ -18,9 +18,3 @@ jobs:
     uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.4
     with:
       dockerfile: ${{ vars.DOCKERFILE || 'Dockerfile' }}
-
-  notify:
-    if: github.repository == 'eslupmi/impulse'
-    needs: build-and-push-image
-    uses: eslupmi/ci-templates/.github/workflows/_notify.yml@v1.4
-    secrets: inherit
