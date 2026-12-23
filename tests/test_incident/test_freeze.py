@@ -177,7 +177,8 @@ class TestIncidentInhibitionFreeze:
             incident.remove_freeze_parent(FreezeSource.MAINTENANCE.value)
 
         assert [(e['type'], e['value']) for e in incident.history[1:]] == [
-            ('freeze', 'by_inhibit'), ('chain', 'stop'), ('freeze', 'by_maintenance'), ('freeze', None)
+            ('freeze', 'by_inhibit'), ('chain', 'stop'), ('freeze', 'by_maintenance'), ('freeze', None),
+            ('chain', 'start'),
         ]
         assert all('user' not in e for e in incident.history)
 

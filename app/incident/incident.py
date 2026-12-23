@@ -298,8 +298,7 @@ class Incident:
                 self.record_event('chain', 'start')
 
     def freeze(self, until: datetime, source: FreezeSource, user_id=None):
-        """Freeze the incident until the specified datetime (preserves underlying status) and disable chains.
-        Assignee fields are kept: a manual freeze assigns the user beforehand with the messenger name."""
+        """Pause the incident without changing its status. Only a manual freeze stops the chain."""
         if not self._alert_freeze_keeps_chain_paused():
             self.accumulate_chain_time(self.updated)
         if source == FreezeSource.TIME and (self.frozen_until != until or self.frozen_until_source != source.value):
@@ -308,7 +307,8 @@ class Incident:
             self._record_freeze('by_maintenance')
         self.frozen_until = until
         self.frozen_until_source = source.value
-        self.chain_enabled = False
+        if source == FreezeSource.TIME:
+            self.chain_enabled = False
         self.dump()
         logger.info("Incident frozen", extra={'uniq_id': self.uniq_id, 'frozen_until': until})
 
@@ -349,9 +349,9 @@ class Incident:
     def freeze_by_inhibition(self, parent: str):
         if not self.frozen_by_inhibition:
             self._record_freeze('by_inhibit')
-        self.parents.append(parent)
-        if not self._alert_freeze_keeps_chain_paused():
+        if self.chain_is_active:
             self.accumulate_chain_time(self.updated)
+        self.parents.append(parent)
         self.dump()
         logger.info("Incident frozen by inhibition", extra={'uniq_id': self.uniq_id})
 
@@ -560,7 +560,7 @@ class Incident:
         if new_status == 'resolved' and self.status != 'resolved':
             if self.frozen_alerts:
                 self._pause_alert_chain(chain_active_seconds)
-            else:
+            elif self.chain_is_active:
                 self.accumulate_chain_time(self.updated)
         state_updated = self.payload != alert_state
         if state_updated:
@@ -716,4 +716,4 @@ async def sync_after_freeze_change(
     await queue.put_first(datetime.now(UTC), QueueItemType.STATUS_CHECK, incident.uniq_id)
     await queue.recreate(incident.status, incident.uniq_id, incident.get_chain(), incident.chain_active_seconds)
     if incident_status != 'deleted':
-        await queue.put(incident.status_update_datetime, QueueItemType.UPDATE_STATUS, incident.uniq_id)
+        await queue.update(incident.uniq_id, incident.status_update_datetime, incident.status)

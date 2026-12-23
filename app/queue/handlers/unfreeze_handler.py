@@ -33,10 +33,9 @@ class UnfreezeHandler(BaseHandler):
             return
 
         freeze_source = FreezeSource(source)
+        source_active = incident.frozen_until_source == freeze_source.value
         if freeze_source == FreezeSource.MAINTENANCE:
-            source_active = incident.frozen_by_maintenance
-        else:
-            source_active = incident.frozen_until_source == freeze_source.value
+            source_active = source_active or incident.frozen_by_maintenance
         if not source_active:
             logger.info(
                 "Ignoring stale unfreeze event",
@@ -48,7 +47,9 @@ class UnfreezeHandler(BaseHandler):
             )
             return
 
-        await remove_freeze_source(incident, self.queue, source=freeze_source)
+        # Reconciliation removes maintenance only if no matching window still covers the incident.
+        if freeze_source != FreezeSource.MAINTENANCE:
+            await remove_freeze_source(incident, self.queue, source=freeze_source)
         await self.maintenance_manager.reconcile_incident(incident, update_message=False)
         if freeze_source == FreezeSource.TIME and not incident.is_frozen:
             self.app.track_async_task(

@@ -83,9 +83,6 @@ class AlertHandler(BaseHandler):
             version=config.INCIDENT_ACTUAL_VERSION
         )
 
-        will_match_maintenance = self.maintenance_manager.would_match_active_window(incident_)
-        will_be_inhibited = self.inhibition_manager.would_be_inhibited(incident_)
-
         thread_id = await self._create_thread(incident_)
         if thread_id is None:
             logger.warning(
@@ -99,9 +96,9 @@ class AlertHandler(BaseHandler):
         await self.maintenance_manager.process_incident(incident_)
         incident_.dump()
 
-        if will_match_maintenance:
+        if incident_.frozen_by_maintenance:
             logger.info("Incident created (maintenance)", extra={'uniq_id': incident_.uniq_id, 'link': incident_.link})
-        elif will_be_inhibited:
+        elif incident_.frozen_by_inhibition:
             logger.info("Incident created (inhibited)", extra={'uniq_id': incident_.uniq_id, 'link': incident_.link})
         else:
             logger.info("Incident created", extra={'uniq_id': incident_.uniq_id, 'link': incident_.link})
@@ -110,7 +107,7 @@ class AlertHandler(BaseHandler):
 
         if not incident_.chain_steps:
             incident_.generate_chain(self.app.chains, chain_name)
-        if not (will_be_inhibited or will_match_maintenance) and incident_.chain_is_active:
+        if incident_.chain_is_active:
             await self.queue.recreate(
                 incident_.status, incident_.uniq_id, incident_.get_chain(), incident_.chain_active_seconds,
             )
