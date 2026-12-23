@@ -26,9 +26,9 @@ class StatusUpdateHandler(BaseHandler):
             # Frozen alerts keep the incident open; their unfreeze reschedules the status change.
             logger.debug("Incident kept open by frozen alerts", extra={'uniq_id': incident.uniq_id})
             return
-        if (incident.status == 'resolved' and incident.payload.get('status') == 'firing'
+        if (incident.status in ('resolved', 'unknown') and incident.payload.get('status') == 'firing'
                 and incident.status_update_datetime > datetime.now(UTC)):
-            # The last stale alert thaw replaced the firing deadline with the resolved retention.
+            # An alert freeze change may have replaced a dequeued firing deadline with retention.
             return
 
         previous_payload = deepcopy(incident.payload)

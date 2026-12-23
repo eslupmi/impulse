@@ -24,6 +24,7 @@ pytestmark = pytest.mark.asyncio
 
 FIRING_TIMEOUT = timedelta(hours=6)
 RESOLVED_TIMEOUT = timedelta(hours=12)
+UNKNOWN_TIMEOUT = timedelta(hours=6)
 
 
 @pytest.fixture
@@ -47,7 +48,10 @@ def clock(monkeypatch):
 
 
 @pytest.mark.parametrize('automatic', [False, True])
-async def test_last_stale_thaw_stays_resolved_and_restarts_retention(app, inhibition, maintenance, clock, automatic):
+@pytest.mark.parametrize('hold_past_retention', [False, True])
+async def test_first_stale_thaw_enters_unknown_and_preserves_retention(
+    app, inhibition, maintenance, clock, automatic, hold_past_retention,
+):
     payload = _payload(_alert('a'), _alert('b'))
     incident = _incident(payload)
     incident.updated = clock.now
@@ -55,7 +59,8 @@ async def test_last_stale_thaw_stays_resolved_and_restarts_retention(app, inhibi
     incident.status_update_datetime = firing_deadline
     queue, _, freeze = _handlers(incident, app, inhibition, maintenance)
     expiry = firing_deadline + timedelta(minutes=10)
-    await freeze.freeze(incident, 'b', expiry + timedelta(minutes=1))
+    last_expiry = expiry + (UNKNOWN_TIMEOUT if hold_past_retention else timedelta()) + timedelta(minutes=1)
+    await freeze.freeze(incident, 'b', last_expiry)
     await freeze.freeze(incident, 'a', expiry)
     assert incident.status == 'resolved'
 
@@ -69,26 +74,36 @@ async def test_last_stale_thaw_stays_resolved_and_restarts_retention(app, inhibi
         await freeze.handle(incident.uniq_id, 'a')
     else:
         await freeze.unfreeze(incident, 'a')
-    assert incident.status == 'resolved'
+    assert incident.status == 'unknown'
     assert incident.frozen_fingerprints == {'b'}
-    assert incident.status_update_datetime == firing_deadline
+    close_deadline = clock.now + UNKNOWN_TIMEOUT
+    assert incident.status_update_datetime == close_deadline
+    assert schedule(queue, QueueItemType.UPDATE_STATUS) == [close_deadline]
+    app.update.assert_awaited_once()
 
-    clock.now += timedelta(minutes=1)
+    if hold_past_retention:
+        clock.now = close_deadline
+        await statuses.handle(incident.uniq_id)
+        assert incident.status == 'unknown'
+        assert incident.status_update_datetime == close_deadline
+
+    clock.now = last_expiry
     if automatic:
         await freeze.handle(incident.uniq_id, 'b')
     else:
         await freeze.unfreeze(incident, 'b')
-    assert incident.status == 'resolved'
+    assert incident.status == 'unknown'
     assert not incident.frozen_alerts
     assert not _items(queue, QueueItemType.CHAIN_STEP)
-    assert schedule(queue, QueueItemType.UPDATE_STATUS) == [clock.now + RESOLVED_TIMEOUT]
-    assert incident.status_update_datetime == clock.now + RESOLVED_TIMEOUT
-    app.update.assert_not_awaited()
+    assert schedule(queue, QueueItemType.UPDATE_STATUS) == [close_deadline]
+    assert incident.status_update_datetime == close_deadline
+    app.update.assert_awaited_once()
 
-    # An item dequeued on the old firing deadline cannot close before the new retention date.
-    await statuses.handle(incident.uniq_id)
-    assert incident.status == 'resolved'
-    clock.now += RESOLVED_TIMEOUT
+    if not hold_past_retention:
+        # An item dequeued on the old firing deadline cannot close before the new retention date.
+        await statuses.handle(incident.uniq_id)
+        assert incident.status == 'unknown'
+        clock.now = close_deadline
     await statuses.handle(incident.uniq_id)
     assert incident.status == 'closed'
 
@@ -108,8 +123,8 @@ async def test_stale_unknown_thaw_and_refreeze_need_a_fresh_webhook(
     assert incident.status_update_datetime == clock.now
 
     await freeze.unfreeze(incident, 'a')
-    assert incident.status == 'resolved'
-    assert incident.status_update_datetime == clock.now + RESOLVED_TIMEOUT
+    assert incident.status == 'unknown'
+    assert incident.status_update_datetime == clock.now + UNKNOWN_TIMEOUT
 
     clock.now += timedelta(minutes=5)
     await freeze.freeze(incident, 'a', until)
@@ -128,8 +143,8 @@ async def test_stale_unknown_thaw_and_refreeze_need_a_fresh_webhook(
         await freeze.unfreeze(incident, 'a')
     else:
         await freeze.unfreeze(incident, 'a')
-        assert incident.status == 'resolved'
-        assert incident.status_update_datetime == clock.now + RESOLVED_TIMEOUT
+        assert incident.status == 'unknown'
+        assert incident.status_update_datetime == clock.now + UNKNOWN_TIMEOUT
         clock.now += timedelta(minutes=1)
         await alerts.handle(deepcopy(payload))
         preserved_firing_deadline = clock.now + FIRING_TIMEOUT
