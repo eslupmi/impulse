@@ -48,6 +48,7 @@ nav:
     - concepts/api.md
     - concepts/basics.md
     - concepts/check.md
+    - concepts/freeze.md
     - concepts/ha.md
     - concepts/incident.md
     - concepts/inhibition.md

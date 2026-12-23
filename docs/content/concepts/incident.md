@@ -42,19 +42,11 @@ The button turns into **Resolved** only when the incident is already associated 
 - resets the escalation [chain](../config_file.md/#messengerchains)
 
 #### Freeze
-This is a time selector for choosing until when the incident will be [**frozen**](incident.md#frozen). The day and time for unfreezing are determined based on the [general.week_start](../config_file.md#generalweek_start) and [general.workday_start](../config_file.md#generalworkday_start) parameters. Timezone is set for each user [if available](messengers.md), otherwise it uses [general.timezone](../config_file.md#generaltimezone).
+Puts the incident on hold until the selected time and assigns it to the person who clicked the button. While the incident is [**frozen**](#frozen), the button shows the unfreeze time; click it again to unfreeze the incident.
 
-Freeze behaviour (if not [**frozen**](#frozen)):
+The day and time for unfreezing are determined based on the [general.week_start](../config_file.md#generalweek_start) and [general.workday_start](../config_file.md#generalworkday_start) parameters. Timezone is set for each user [if available](messengers.md), otherwise it uses [general.timezone](../config_file.md#generaltimezone).
 
-- assigns the incident to the person who clicked the button (like [Take It](#take-it-release))
-- stops activity on the incident (escalation chain, status updates)
-- prevents creation of new incidents with the same identifier (like [silence](https://prometheus.io/docs/alerting/latest/alertmanager/#silences))
-- displays the unfreeze datetime on the button instead of "Freeze"
-
-Unfreeze behaviour (if [**frozen**](#frozen) with button):
-
-- sets the actual incident status
-- resumes activity on the incident (escalation chain, status updates)
+See [Freeze](freeze.md#incident-freeze) for how a frozen incident behaves.
 
 #### Task
 
@@ -115,13 +107,9 @@ There are two ways an Incident can be closed:
 
 <p align="center"><img src="../../media/slack_frozen.excalidraw.svg" alt="" width="400"/></p>
 
-The **frozen** state is a **pseudo-status** that temporarily pauses incident handling and suppresses status update. When an incident is **frozen**, its actual status (**firing**, **resolved**, **unknown**, or **closed**) is hidden but preserved underneath. Also, while the incident is **frozen**, no new incident with the same identifier will be created.
+The **frozen** state is a **pseudo-status** that temporarily pauses incident handling and hides the actual status. An incident can be frozen with the [Freeze](#freeze) button, by [inhibition](inhibition.md) or by [maintenance](maintenance.md).
 
-An incident can be **frozen** three ways:
-
-- by clicking the [Freeze](#freeze) button and selecting a duration
-- by [inhibition](inhibition.md), if the incident becomes a child
-- by [maintenance](maintenance.md)
+See [Freeze](freeze.md) for details and for freezing single alerts.
 
 ## Lifecycle
 

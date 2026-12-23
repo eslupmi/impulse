@@ -66,13 +66,13 @@ Below are all the configuration options supported by IMPulse.
 
 #### incident.notifications.freeze
 
-- **description:** notifications about incidents [frozen](concepts/incident.md#frozen) via the Freeze button
+- **description:** notifications about incidents [frozen](concepts/freeze.md#incident-freeze) via the Freeze button
 - **type:** bool
 - **default value:** False
 
 #### incident.notifications.unfreeze
 
-- **description:** notifications when a Freeze timeout expires and the incident is no longer [frozen](concepts/incident.md#frozen)
+- **description:** notifications when a Freeze timeout expires and the incident is no longer [frozen](concepts/freeze.md#incident-freeze)
 - **type:** bool
 - **default value:** True
 

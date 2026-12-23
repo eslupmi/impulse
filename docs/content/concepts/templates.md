@@ -68,7 +68,7 @@ Below is a list of available templates.
 
 ### incident_notifications_freeze
 
-- **description:** posted when an incident becomes [**frozen**](incident.md#frozen)
+- **description:** posted when an incident becomes [**frozen**](freeze.md#incident-freeze)
 - **enabled by:** [incident.notifications.freeze](../config_file.md#incidentnotificationsfreeze)
 - **[special variables](special_variables.md):** `incident`, `parents`, `childs`, `ui_user`
 
@@ -92,7 +92,7 @@ Below is a list of available templates.
 
 ### incident_notifications_unfreeze
 
-- **description:** posted when a Freeze timeout expires and the incident is no longer [frozen](incident.md#frozen)
+- **description:** posted when a Freeze timeout expires and the incident is no longer [frozen](freeze.md#incident-freeze)
 - **enabled by:** [incident.notifications.unfreeze](../config_file.md#incidentnotificationsunfreeze)
 - **[special variables](special_variables.md):** `incident`, `parents`, `childs`, `ui_user`
 
