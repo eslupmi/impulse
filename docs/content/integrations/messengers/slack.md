@@ -7,9 +7,6 @@
 3. In the **Basic Information** section:
     - use "Client ID" as ENV `AUTH_CLIENT_ID`[↰](../../envs.md)
     - use "Client Secret" as ENV `AUTH_CLIENT_SECRET`[↰](../../envs.md)
-4. In the **OAuth & Permissions** section:
-    - in the **Redirect URLs** subsection add the URL from `AUTH_REDIRECT_URL` [↰](../../envs.md) env (already there if you created the bot from the manifest)
-    - click **Save URLs**
 
 ## Create a bot
 
@@ -43,23 +40,6 @@
       token_rotation_enabled: false
     ```
 
-    The redirect URL is used only for [authentication](#authentication), you can remove it if you don't use it.
-
-??? note "Configure the bot manually (From scratch)"
-
-    If you select **From scratch** instead, set the **App Name** to "IMPulse", choose your workspace, click **Create App** and configure the app as the manifest does:
-
-    1. In the **Interactivity & Shortcuts** section:
-        - turn **Interactivity** on
-        - set the **Request URL** to [https://&lt;impulse_domain&gt;/app](https://<impulse_domain>/app)
-        - click **Save Changes**
-    2. In the **OAuth & Permissions** section, **Scopes** subsection, add these **Bot Token Scopes** with **Add an OAuth Scope**:
-        - `chat:write`: post and update incident messages
-        - `chat:write.public`: post to public channels without inviting the bot
-        - `usergroups:read`: read user groups for group mentions
-        - `users:read`: read user names and time zones
-        - `users:read.email`: read user emails
-
 ## Configure the bot
 
 1. In the **OAuth & Permissions** section:
@@ -68,8 +48,7 @@
     - use "Bot User OAuth Token" as ENV `SLACK_BOT_USER_OAUTH_TOKEN`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
 2. In the **Basic Information** section:
     - in the **App Credentials** subsection:
-        - use "Signing Secret" as ENV `SLACK_SIGNING_SECRET`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
-        - "Verification Token" as ENV `SLACK_VERIFICATION_TOKEN`[↰](../../envs.md) is still supported but deprecated by Slack: it is used only when `SLACK_SIGNING_SECRET` is not set
+        - use "Verification Token" as ENV `SLACK_VERIFICATION_TOKEN`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
     - in the **Display Information** subsection you can set [our logo](https://github.com/eslupmi/site/blob/main/static/logo.png?raw=true) as **App icon**, then click **Save Changes**
 
 !!! info "Changing scopes"
