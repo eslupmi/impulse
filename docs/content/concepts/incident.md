@@ -36,7 +36,7 @@ By default, the button works as **Take It**. In this case it:
 - stops the escalation chain
 - assigns (or reassigns) the incident to the user who clicked the button
 
-The button turns into **Resolved** only when the incident is already associated with someone and is in the **resolved** status. In this case it:
+The button turns into **Release** only when the incident is already associated with someone and is in the **resolved** status. In this case it:
 
 - unassigns the incident
 - resets the escalation [chain](../config_file.md/#messengerchains)
