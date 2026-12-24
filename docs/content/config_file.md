@@ -280,36 +280,38 @@ Below are all the configuration options supported by IMPulse.
 
         - **description:** condition for running the step. The step runs only when the incident labels match the condition, otherwise it is skipped
         - **type:** string
-        - **allowed values:** `label == 'value'` or `label != 'value'`, the value in single or double quotes
+        - **allowed values:** one [route matcher](#routematchers) with a double-quoted value. Use `=` or `!=` for equality or inequality and `=~` or `!~` for a regular expression match or its negation.
 
-        The condition is compared with the common labels of the incident (`commonLabels` of the alert payload). A label that the incident does not have is an empty string, so `team != 'db'` is true for an incident without the `team` label.
+        This syntax applies to Enterprise builds with route matcher support in chain steps. When upgrading, replace `==` with `=` and use double quotes around values. For example, `severity =~ "^(critical|disaster)$"` matches either of those two severities.
 
-        A condition holds one comparison: `and` and `or` are not supported. To combine conditions, put a condition on a `chain` step and more conditions on the steps of the nested escalation chain. A condition on a `chain` step applies to the whole nested escalation chain.
+        The matcher checks the common labels of the incident (`commonLabels` of the alert payload). A missing label has the value `""`, so `team != "db"` matches an incident without the `team` label.
+
+        The `if` key takes a single string. Lists, `and` and `or` are unsupported. To combine conditions, put a matcher on a `chain` step and more matchers on the steps of the nested escalation chain. The condition on the `chain` step applies to the whole nested chain.
 
         Conditions are checked when the escalation chain of the incident starts.
 
         The `if` key works in the steps of every escalation chain type: simple escalation chains, `steps` of [schedule](#schedule-chains) escalation chains, `default_steps` and event descriptions of [cloud](#cloud-chains) escalation chains, and [UI](#ui-chains) escalation chains (the **Run if (optional)** field of a step).
 
-        An invalid condition is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed. The Community edition rejects escalation chains with the `if` key the same way.
+        An invalid condition, including an invalid regular expression, is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed. The Community edition rejects escalation chains with the `if` key the same way.
 
         ```yaml
-        # Critical incidents get a call and the CTO, others get more time to react
+        # Call Dmitry for critical incidents. Skip the CTO for the internal team.
         messenger:
           chains:
             devops:
               - user: Dmitry
-              - if: severity != 'critical'
+              - if: severity != "critical"
                 wait: 10m
-              - if: severity == 'critical'
+              - if: severity = "critical"
                 wait: 3m
-              - if: severity == 'critical'
+              - if: severity = "critical"
                 webhook: Dmitry_call
               - user: Dmitry_s_boss
-              - if: severity == 'critical'
+              - if: severity = "critical"
                 chain: management
             management:
               - wait: 15m
-              - if: team != 'internal'
+              - if: team !~ "^internal$"
                 user: CTO
         ```
 

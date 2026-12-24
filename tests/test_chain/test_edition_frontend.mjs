@@ -28,7 +28,7 @@ test('community adds no condition controls or metadata', () => {
 });
 
 test('enterprise round-trips condition text without evaluating it', {skip: !enterprise}, () => {
-    const expression = 'team == " core "';
+    const expression = 'team = " core "';
     const container = {querySelector: () => ({value: `  ${expression}  `})};
     assert.deepEqual(enterprise.readStepMetadata(container), {if: expression});
     assert.equal(enterprise.conditionText({user: 'alice', if: expression}), ` (if ${expression})`);
@@ -41,6 +41,6 @@ test('enterprise omits blank conditions', {skip: !enterprise}, () => {
 });
 
 test('enterprise returns condition markup as plain text for the shared renderer', {skip: !enterprise}, () => {
-    const expression = 'team == "<img src=x onerror=alert(1)>"';
+    const expression = 'team = "<img src=x onerror=alert(1)>"';
     assert.equal(enterprise.conditionText({if: expression}), ` (if ${expression})`);
 });
