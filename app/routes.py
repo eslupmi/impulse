@@ -24,7 +24,7 @@ from app.api.models import (
 from app.api.router import create_api_router
 from app.config.config import get_config, reload_config
 from app.edition import EDITION
-from app.im.chain.ui_chains_store import ui_chains_store
+from app.im.chain.ui_chains_store import InvalidShiftSteps, ui_chains_store
 from app.logging import logger
 from app.maintenance.store import get_maintenance_store
 from app.metrics import generate_metrics_response
@@ -573,11 +573,16 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
                             elif not payload.get("id"):
                                 await _send_saved_event(websocket, "ui_chains_saved", False, _MSG_ID_REQUIRED)
                             else:
-                                success, saved = ui_chains_store.upsert_shift(chain_name, payload)
-                                if success:
-                                    await _send_saved_event(websocket, "ui_chains_saved", True, data=saved)
+                                try:
+                                    success, saved = ui_chains_store.upsert_shift(
+                                        chain_name, payload, raise_on_invalid=True
+                                    )
+                                except InvalidShiftSteps as exc:
+                                    await _send_saved_event(websocket, "ui_chains_saved", False, str(exc))
                                 else:
-                                    await _send_saved_event(websocket, "ui_chains_saved", False)
+                                    await _send_saved_event(
+                                        websocket, "ui_chains_saved", success, data=saved if success else None
+                                    )
                     elif event_type == "delete_ui_chain":
                         if auth_manager and _get_acting_user_from_websocket(websocket) is None:
                             await _send_saved_event(websocket, "ui_chains_saved", False, _MSG_AUTHENTICATION_REQUIRED)

@@ -8,7 +8,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from app.im.chain.ui_chains_store import UIChainsStore
+from app.route.matcher import Matcher
 from app.routes import create_router
+from community.app.im.chain.conditions import validate_step as validate_community_step
 
 
 SESSION_COOKIE = "impulse_auth_session"
@@ -349,8 +352,48 @@ class TestUiChainsWebsocketAuth:
                         "data": shift,
                     })
                     message = ws.receive_json()
-            mock_store.upsert_shift.assert_called_once_with("primary", shift)
+            mock_store.upsert_shift.assert_called_once_with("primary", shift, raise_on_invalid=True)
         assert message == {"event": "ui_chains_saved", "success": True, "data": saved}
+
+    @pytest.mark.parametrize("edition, step, detail", [
+        ("community", {"user": "alice", "if": 'severity = "private"'},
+         "Conditional chain steps require the Enterprise edition."),
+        ("enterprise", {"user": "alice", "if": "severity == 'private'"},
+         'Invalid Run if condition. Use a comparison such as severity != "warning".'),
+        ("enterprise", {"user": "alice", "if": 'severity =~ "[private"'}, "Invalid regular expression in Run if."),
+        ("community", {"wait": "private"}, "Invalid shift steps. Check each action and its value."),
+    ])
+    def test_invalid_steps_return_safe_detail_without_writing(
+        self, authenticated_client, tmp_path, monkeypatch, edition, step, detail
+    ):
+        # Exercise the matcher contract without requiring Enterprise to be installed.
+        monkeypatch.setattr("app.im.chain.ui_chains_store.EDITION", edition)
+        validator = validate_community_step if edition == "community" else lambda item: Matcher(item.condition)
+        monkeypatch.setattr("app.im.chain.conditions.validate_step", validator)
+        with patch("app.im.chain.ui_chains_store.get_environment_config") as env:
+            env.return_value.storage_root = str(tmp_path)
+            store = UIChainsStore()
+        with patch("app.routes.ui_chains_store", store), authenticated_client.websocket_connect("/ws") as ws:
+            ws.receive_json()
+            ws.send_json({"event": "save_ui_chains", "chain_name": "primary",
+                          "data": {"id": "shift-1", "steps": [step]}})
+            assert ws.receive_json() == {"event": "ui_chains_saved", "success": False, "detail": detail}
+        assert not (tmp_path / "ui_chains" / "primary.ics").exists()
+
+    def test_save_failure_does_not_expose_stored_shifts(self, authenticated_client):
+        with patch("app.routes.ui_chains_store") as store, authenticated_client.websocket_connect("/ws") as ws:
+            store.upsert_shift.return_value = (False, [{"id": "private"}])
+            ws.receive_json()
+            ws.send_json({"event": "save_ui_chains", "chain_name": "primary", "data": {"id": "shift-1"}})
+            assert ws.receive_json() == {"event": "ui_chains_saved", "success": False}
+
+    def test_unexpected_save_error_is_not_sent_as_validation_detail(self, authenticated_client):
+        with patch("app.routes.ui_chains_store") as store, authenticated_client.websocket_connect("/ws") as ws:
+            store.upsert_shift.side_effect = ValueError("private storage error")
+            ws.receive_json()
+            ws.send_json({"event": "save_ui_chains", "chain_name": "primary", "data": {"id": "shift-1"}})
+            ws.send_json({"event": "ping"})
+            assert ws.receive_json() == {"event": "pong"}
 
     def test_save_ui_chains_rejects_list_payload(self, config, messenger):
         auth_manager = _mock_auth_manager(authenticated=True)

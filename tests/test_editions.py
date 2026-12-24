@@ -21,7 +21,7 @@ from app.im.chain.google_calendar_chain import GoogleCalendarChain
 from messenger_api.schema import BaseApplicationConfig
 
 ROOT = Path(__file__).resolve().parents[1]
-CONDITION = "severity == 'critical'"
+CONDITION = 'severity = "critical"'
 
 
 def run_python(source, edition=None):
@@ -65,7 +65,7 @@ assert EDITION == 'community'
 os.environ['DEV_EDITION'] = 'enterprise'
 assert matches_step({'user': 'alice'}, {}) is True
 try:
-    matches_step({'if': "severity == 'critical'", 'user': 'alice'}, {'severity': 'critical'})
+    matches_step({'if': 'severity = "critical"', 'user': 'alice'}, {'severity': 'critical'})
 except ValueError as exc:
     assert 'Enterprise' in str(exc)
 else:
@@ -79,7 +79,7 @@ def test_enterprise_is_selected_or_missing_without_fallback():
 from app.edition import EDITION
 from app.im.chain.conditions import matches_step
 assert EDITION == 'enterprise'
-step = {'if': "severity == 'critical'", 'user': 'alice'}
+step = {'if': 'severity != "warning"', 'user': 'alice'}
 assert matches_step(step, {'severity': 'critical'}) is True
 assert matches_step(step, {'severity': 'warning'}) is False
 """, 'enterprise')

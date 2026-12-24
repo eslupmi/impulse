@@ -1,14 +1,16 @@
 import json
 import os
+import re
 import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from icalendar import Calendar, Component, Event
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from app.config.config import get_config
 from app.config.environment import get_environment_config
+from app.edition import EDITION
 from app.im.chain.conditions import validate_steps
 from app.logging import logger
 from app.storage import S3Storage, get_storage
@@ -94,6 +96,21 @@ def _occurrence_overlaps_range(
     if repeat_end and occurrence_end > repeat_end:
         return False
     return range_start < occurrence_end and range_end > occurrence_start
+
+
+class InvalidShiftSteps(ValueError):
+    """Only expose fixed messages. Validation errors can include the entire input."""
+
+    def __init__(self, error: ValueError):
+        if isinstance(error, ValidationError):
+            detail = "Invalid shift steps. Check each action and its value."
+        elif EDITION == "community":
+            detail = "Conditional chain steps require the Enterprise edition."
+        elif isinstance(error.__cause__, re.error):
+            detail = "Invalid regular expression in Run if."
+        else:
+            detail = 'Invalid Run if condition. Use a comparison such as severity != "warning".'
+        super().__init__(detail)
 
 
 class UIChainsStore:
@@ -290,7 +307,9 @@ class UIChainsStore:
         steps = active[0].get("steps")
         return steps if isinstance(steps, list) else []
 
-    def upsert_shift(self, chain_name: str, payload) -> tuple[bool, list[dict[str, Any]]]:
+    def upsert_shift(
+        self, chain_name: str, payload, *, raise_on_invalid: bool = False
+    ) -> tuple[bool, list[dict[str, Any]]]:
         if not chain_name:
             return False, []
         with self._lock:
@@ -300,7 +319,10 @@ class UIChainsStore:
             try:
                 self._validate_shifts([*existing, payload])
             except ValueError as exc:
-                logger.warning("Invalid UI chain step", extra={"chain": chain_name, "error": str(exc)})
+                error = InvalidShiftSteps(exc)
+                logger.warning("Invalid UI chain step", extra={"chain": chain_name, "error": str(error)})
+                if raise_on_invalid:
+                    raise error from exc
                 return False, existing
             shift = {**payload, "id": str(payload["id"])}
             merged = []

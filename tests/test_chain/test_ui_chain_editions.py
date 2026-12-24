@@ -23,7 +23,7 @@ def _shift(steps, start='2026-11-06T00:00:00Z', end='2026-11-07T00:00:00Z'):
 
 
 @pytest.mark.parametrize('steps', [
-    [{'user': 'alice', 'if': "severity == 'critical'"}],
+    [{'user': 'alice', 'if': 'severity = "critical"'}],
     [{'user': 'alice', 'if': 'invalid'}],
     [{'user': 'alice', 'wait': '5m'}],
     [{'wait': 'invalid'}],
@@ -38,7 +38,7 @@ def test_rejects_invalid_or_unavailable_steps_before_creating_file(store, steps)
 
 
 @pytest.mark.parametrize('operation', ['replace', 'delete', 'prune', 'active', 'preflight'])
-@pytest.mark.parametrize('condition', ["severity == 'critical'", 'invalid'])
+@pytest.mark.parametrize('condition', ['severity = "critical"', 'invalid'])
 def test_unsupported_saved_shift_remains_readable_and_unchanged(store, operation, condition):
     assert store._write_shifts('main', [_shift([{'user': 'alice', 'if': condition}])])
     path = Path(store._calendar_path('main'))
@@ -69,7 +69,7 @@ def test_prune_all_preflights_inactive_shifts_before_removing_any_file(store):
         [{'user': 'alice'}], '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z',
     )])
     assert store._write_shifts('inactive', [_shift(
-        [{'user': 'alice', 'if': "severity == 'critical'"}],
+        [{'user': 'alice', 'if': 'severity = "critical"'}],
         '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z',
     )])
     originals = {Path(store._calendar_path(name)): Path(store._calendar_path(name)).read_bytes()

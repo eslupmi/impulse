@@ -10,8 +10,8 @@ from messenger_api.schema import SimpleChainStep
 
 @pytest.mark.parametrize('kind', ['user', 'user_group', 'group', 'webhook', 'chain', 'wait'])
 def test_step_preserves_condition(kind):
-    step = SimpleChainStep(**{'if': "severity == 'critical'", kind: '5m' if kind == 'wait' else 'target'})
-    assert step.model_dump(by_alias=True)['if'] == "severity == 'critical'"
+    step = SimpleChainStep(**{'if': 'severity = "critical"', kind: '5m' if kind == 'wait' else 'target'})
+    assert step.model_dump(by_alias=True)['if'] == 'severity = "critical"'
     assert step.get_type() == kind
 
 
@@ -40,15 +40,15 @@ def test_non_chain_step_with_null_chain(sample_incident):
 
 
 @pytest.mark.parametrize('description', [
-    "<p>- if: severity == 'critical'</p><p>  user: Dmitry</p>",
-    "<p>- if: severity == 'critical'</p><p>&nbsp;&nbsp;user: Dmitry</p>",
-    "- user: Dmitry\n  if: severity == 'critical'",
-    "  - user: Dmitry\n    if: severity == 'critical'",
-    "- user: Dmitry\n# comment\n  if: severity == 'critical'",
+    '<p>- if: severity = "critical"</p><p>  user: Dmitry</p>',
+    '<p>- if: severity = "critical"</p><p>&nbsp;&nbsp;user: Dmitry</p>',
+    '- user: Dmitry\n  if: severity = "critical"',
+    '  - user: Dmitry\n    if: severity = "critical"',
+    '- user: Dmitry\n# comment\n  if: severity = "critical"',
 ])
 def test_calendar_preserves_multifield_steps(description):
     assert GoogleCalendarChain._parse_steps_from_description(description) == [
-        {'if': "severity == 'critical'", 'user': 'Dmitry'},
+        {'if': 'severity = "critical"', 'user': 'Dmitry'},
     ]
 
 
