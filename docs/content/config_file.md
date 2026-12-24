@@ -288,7 +288,7 @@ Below are all the configuration options supported by IMPulse.
 
         Conditions are checked when the escalation chain of the incident starts.
 
-        The `if` key works in the steps of every escalation chain type: simple escalation chains, `steps` of [schedule](#schedule-chains) escalation chains, `default_steps` and event descriptions of [cloud](#cloud-chains) escalation chains, and [UI](#ui-chains) escalation chains (the **Run if (optional)** field of a step).
+        The `if` key works in the steps of every escalation chain type: simple escalation chains, `steps` of [schedule](#schedule-chains) escalation chains, `default_steps` and event descriptions of [cloud](#cloud-chains) escalation chains, and [UI](#ui-chains) escalation chains (the condition icon in the value field of a step).
 
         An invalid condition is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed. The Community edition rejects escalation chains with the `if` key the same way.
 
@@ -573,7 +573,7 @@ Below are all the configuration options supported by IMPulse.
 
         UI escalation chains older than [incident.timeouts.closed](#incidenttimeoutsclosed) are deleted.
 
-        Each step in the editor has a **Run if (optional)** field for a step [condition](#stepif).
+        To add a [condition](#stepif) to a step, hover over the step in the editor and click the icon at the right edge of its value field. The icon of a step with a condition is blue and always visible, hover over it to see the condition. To remove the condition, clear its text.
         {: edition="enterprise" }
 
 ##### &lt;chain&gt;.type *

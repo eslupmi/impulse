@@ -997,6 +997,11 @@ function validateChainInput() {
     const endStr = endInput.value.trim();
     const repeat = repeatSelect.value;
     const untilStr = untilInput.value.trim();
+    const invalidField = document.getElementById('steps-container').querySelector(':invalid');
+    if (invalidField) {
+        invalidField.reportValidity();
+        return null;
+    }
     let steps = stripTrailingWaitSteps(getSteps());
 
     if (!hasActionableSteps(steps)) {
