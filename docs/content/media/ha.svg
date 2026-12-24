@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 684 468" width="684" height="468" role="img" aria-label="Two IMPulse instances: the primary receives traffic and holds the lock, the standby waits">
+  <style>
+    text { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 19px; fill: #1d1c1d }
+    .b { font-weight: 700 }
+    .i { font-style: italic }
+    .muted { fill: #6b6a6c }
+    .sep { fill: #b9b9bb }
+    .link { fill: #1264a3 }
+    .code { font-family: Menlo, Consolas, "Liberation Mono", monospace; font-size: 16px; fill: #c01343 }
+    .pill { fill: #f6f6f7; stroke: #d9d9dc }
+    .status { fill: #888 }
+    .card { fill: #fff; stroke: #cfcfd4; stroke-width: 1.5 }
+    .btn { fill: #fff; stroke: #bcbcbe; stroke-width: 1.5 }
+    .node { fill: #fff; stroke: #cfcfd4; stroke-width: 1.5 }
+    .chip { fill: #f3f4f6; stroke: #cfcfd4; stroke-width: 1.2 }
+    .c { font-size: 16px }
+    .m { font-family: Menlo, Consolas, "Liberation Mono", monospace; font-size: 14px }
+    .line { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <path class="line" d="M250 72V78Q250 92 236 92H144Q130 92 130 106V184" stroke="#4cb556"/>
+  <path class="line" d="M124 175L130 184L136 175" stroke="#4cb556"/>
+  <path class="line" d="M430 72V78Q430 92 444 92H536Q550 92 550 106V184" stroke="#ee3b3b" stroke-dasharray="7 6"/>
+  <path class="line" d="M544 175L550 184L556 175" stroke="#ee3b3b"/>
+  <text class="m" x="146" y="148" text-anchor="start" style="fill:#7b8494;font-size:15px">GET /readyz → <tspan class="b" style="fill:#36a042">200</tspan></text>
+  <text class="m" x="534" y="148" text-anchor="end" style="fill:#7b8494;font-size:15px">GET /readyz → <tspan class="b" style="fill:#ee3b3b">503</tspan></text>
+  <path class="line" d="M130 274V344Q130 358 144 358H236Q250 358 250 372V386" stroke="#4cb556"/>
+  <path class="line" d="M244 377L250 386L256 377" stroke="#4cb556"/>
+  <path class="line" d="M550 274V344Q550 358 536 358H444Q430 358 430 372V386" stroke="#2f8fd8" stroke-dasharray="7 6"/>
+  <path class="line" d="M424 377L430 386L436 377" stroke="#2f8fd8"/>
+  <text class="c" x="146" y="322" text-anchor="start" style="fill:#7b8494;font-size:17px">creates and renews lock</text>
+  <text class="c" x="534" y="322" text-anchor="end" style="fill:#7b8494;font-size:17px">checks lock</text>
+  <rect class="node" x="170" y="0" width="340" height="72" rx="14"/>
+  <g fill="none" stroke="#1f78bd" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M189 36H203M203 36C214 36 210 22 227 22M203 36C214 36 210 50 227 50M221 16 228 22 221 28M221 44 228 50 221 56"/><circle cx="203" cy="36" r="6" fill="#e6f1fa"/></g>
+  <text class="b" x="250" y="32">Reverse proxy</text>
+  <text class="muted" x="250" y="54" style="font-size:16px">Nginx or another</text>
+  <rect class="node" x="10" y="190" width="240" height="84" rx="14"/>
+  <g transform="translate(28 207) scale(0.926)"><rect width="54" height="54" rx="12" fill="#333"/><path d="M4 36 11 27 19 45 35 10 43 37 51 23" fill="none" stroke="#38ade6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><g fill="#38ade6"><circle cx="11" cy="27" r="4"/><circle cx="19" cy="45" r="4.4"/><circle cx="35" cy="10" r="4.4"/><circle cx="43" cy="37" r="3.4"/></g></g>
+  <text class="b" x="92" y="227">IMPulse</text>
+  <text class="b" x="92" y="252" style="fill:#2a8a35">primary</text>
+  <rect class="node" x="430" y="190" width="240" height="84" rx="14"/>
+  <g transform="translate(448 207) scale(0.926)"><rect width="54" height="54" rx="12" fill="#333"/><path d="M4 36 11 27 19 45 35 10 43 37 51 23" fill="none" stroke="#38ade6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><g fill="#38ade6"><circle cx="11" cy="27" r="4"/><circle cx="19" cy="45" r="4.4"/><circle cx="35" cy="10" r="4.4"/><circle cx="43" cy="37" r="3.4"/></g></g>
+  <text class="b" x="512" y="227">IMPulse</text>
+  <text class="b" x="512" y="252" style="fill:#1f78bd">standby</text>
+  <rect class="node" x="170" y="392" width="340" height="72" rx="14"/>
+  <g transform="translate(189 406)" fill="#e6f1fa" stroke="#1f78bd" stroke-width="2.4"><path d="M1 8V36c0 4 8 7 19 7s19-3 19-7V8"/><path d="M1 22c0 4 8 7 19 7s19-3 19-7" fill="none"/><ellipse cx="20" cy="8" rx="19" ry="7"/></g>
+  <text class="b" x="250" y="424">Shared storage</text>
+  <text class="muted" x="250" y="446" style="font-size:16px">filesystem or S3</text>
+</svg>

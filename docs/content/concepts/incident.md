@@ -8,15 +8,15 @@ Incident messages have the following structure:
     
 === "Slack"
 
-    <p align="center"><img src="../../media/impulse_slack_message_structure.excalidraw.svg" alt="" width="600"/></p>
+    <p align="center"><img src="../../media/slack_message_structure.svg" alt="" width="600"/></p>
 
 === "Mattermost"
 
-    <p align="center"><img src="../../media/impulse_slack_message_structure.excalidraw.svg" alt="" width="600"/></p>
+    <p align="center"><img src="../../media/slack_message_structure.svg" alt="" width="600"/></p>
 
 === "Telegram"
 
-    <p align="center"><img src="../../media/impulse_telegram_message_structure.excalidraw.svg" alt="" width="600"/></p>
+    <p align="center"><img src="../../media/telegram_message_structure.svg" alt="" width="600"/></p>
 
 Templates for **status icons**, **header** and **body** are [here](https://github.com/eslupmi/impulse-messengers/tree/develop/packages) (`resources/` of every messenger package). See [details](templates.md).
 
@@ -70,13 +70,13 @@ Incidents can also be temporarily **frozen**. This is a pseudo-status that hides
 
 ### **firing** and **resolved**
 
-<img src="../../media/slack_firing.excalidraw.svg" alt="" width="400"/> <img src="../../media/slack_resolved.excalidraw.svg" alt="" width="400"/>
+<img src="../../media/slack_firing.svg" alt="" width="400"/> <img src="../../media/slack_resolved.svg" alt="" width="400"/>
 
 Incident status changes to **firing** and **resolved** based on Alertmanager's alert statuses received by IMPulse.
 
 ### **unknown**
 
-<p align="center"><img src="../../media/slack_unknown.excalidraw.svg" alt="" width="400"/></p>
+<p align="center"><img src="../../media/slack_unknown.svg" alt="" width="400"/></p>
 
 IMPulse introduces an additional status called **unknown** to indicate that the current status of the incident may be outdated.
 
@@ -95,7 +95,7 @@ When an incident becomes **unknown** , IMPulse sends a warning message to `messe
 
 ### **closed**
 
-<p align="center"><img src="../../media/slack_closed.excalidraw.svg" alt="" width="400"/></p>
+<p align="center"><img src="../../media/slack_closed.svg" alt="" width="400"/></p>
 
 The **closed** status means the incident is **closed** and retained only for history and statistics. The retention period for a **closed** incident file is configured via `incident.timeouts.closed`[↰](../config_file.md#incidenttimeoutsclosed). You can see **closed** incidents in the UI by clicking the [archive button](ui.md#footer).
 
@@ -105,7 +105,7 @@ There are two ways an Incident can be closed:
 
 ### **frozen**
 
-<p align="center"><img src="../../media/slack_frozen.excalidraw.svg" alt="" width="400"/></p>
+<p align="center"><img src="../../media/slack_frozen.svg" alt="" width="400"/></p>
 
 The **frozen** state is a **pseudo-status** that temporarily pauses incident handling and hides the actual status. An incident can be frozen with the [Freeze](#freeze) button, by [inhibition](inhibition.md) or by [maintenance](maintenance.md).
 
@@ -117,14 +117,4 @@ IMPulse creates an Incident with the **firing** status and tracks it until the i
 
 Here is a visualization of the full incident lifecycle:
 
-![None](../media/incident_behavior.excalidraw.svg)
-
-Or individually by status:
-
-![None](../media/incident_firing.excalidraw.svg)
-
-![None](../media/incident_unknown.excalidraw.svg)
-
-![None](../media/incident_resolved.excalidraw.svg)
-
-![None](../media/incident_closed.excalidraw.svg)
+![None](../media/incident_lifecycle.svg)
