@@ -864,20 +864,6 @@ function showOverlapError() {
     }, 4000);
 }
 
-function findFutureRepeatEvents(chains, start, excludeId = null) {
-    const startDate = new Date(start);
-    
-    return chains.filter(chain => {
-        if (excludeId && chain.id === excludeId) return false;
-        if (!chain.start) return false;
-        if (!chain.repeat) return false;
-        
-        const chainStart = new Date(chain.start);
-        return chainStart >= startDate;
-    });
-}
-
-
 function toggleRepeatUntilVisibility() {
     const repeatSelect = document.getElementById('chain-repeat');
     const untilGroup = document.getElementById('chain-until-group');
@@ -1057,13 +1043,6 @@ async function saveChain() {
             if (overlapping.length >= 2) {
                 showOverlapError();
                 return;
-            }
-            if (repeat) {
-                const futureRepeatEvents = findFutureRepeatEvents(chains, start, shiftId);
-                if (futureRepeatEvents.length > 0) {
-                    showError("Cannot create REPEAT event: another REPEAT event exists in the future");
-                    return;
-                }
             }
             let savedShift;
             if (shiftId) {
