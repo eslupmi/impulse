@@ -583,7 +583,7 @@ async def test_telegram_freeze_menu_unfreezes_instead_of_opening_options(runtime
             return []
 
     incident = TimeFrozenIncident()
-    queue = Mock(delete_by_id_and_type=AsyncMock(), put_first=AsyncMock(), recreate=AsyncMock(), put=AsyncMock())
+    queue = Mock(delete_by_id_and_type=AsyncMock(), put_first=AsyncMock(), recreate=AsyncMock(), update=AsyncMock())
     payload = {'callback_query': {'id': 'ack-unfreeze', 'data': 'freeze_menu', 'from': {'id': 123},
                                  'message': {'message_id': 20, 'message_thread_id': 10, 'chat': {'id': -100123}}}}
     response = await app.buttons_handler(json_request(payload), Mock(get_by_ts=Mock(return_value=incident)), queue)

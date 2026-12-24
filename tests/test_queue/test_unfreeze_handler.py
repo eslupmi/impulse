@@ -199,10 +199,10 @@ class TestUnfreezeHandler:
         unfreeze_handler.app.update_incident_message.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_handle_maintenance_source_uses_generic_unfreeze_flow(
+    async def test_handle_maintenance_source_reconciles_before_unfreezing(
         self, unfreeze_handler, mock_incidents, mock_maintenance_manager
     ):
-        """Maintenance uses the same queued-unfreeze flow as other sources."""
+        """Only reconciliation can tell whether another window still covers this incident."""
         incident = create_mock_incident_for_handlers(
             frozen_until=datetime.now(timezone.utc),
             frozen_by_maintenance=True,
@@ -214,11 +214,7 @@ class TestUnfreezeHandler:
         with patch("app.queue.handlers.unfreeze_handler.remove_freeze_source", new_callable=AsyncMock) as remove_source:
             await unfreeze_handler.handle(incident.uniq_id, FreezeSource.MAINTENANCE.value)
 
-        remove_source.assert_awaited_once_with(
-            incident,
-            unfreeze_handler.queue,
-            source=FreezeSource.MAINTENANCE,
-        )
+        remove_source.assert_not_awaited()
         unfreeze_handler.app.post_unfreeze_notification.assert_not_called()
         unfreeze_handler.app.track_async_task.assert_not_called()
         mock_maintenance_manager.reconcile_incident.assert_awaited_once_with(incident, update_message=False)
@@ -240,11 +236,7 @@ class TestUnfreezeHandler:
         with patch("app.queue.handlers.unfreeze_handler.remove_freeze_source", new_callable=AsyncMock) as remove_source:
             await unfreeze_handler.handle(incident.uniq_id, FreezeSource.MAINTENANCE.value)
 
-        remove_source.assert_awaited_once_with(
-            incident,
-            unfreeze_handler.queue,
-            source=FreezeSource.MAINTENANCE,
-        )
+        remove_source.assert_not_awaited()
         unfreeze_handler.app.post_unfreeze_notification.assert_not_called()
         unfreeze_handler.app.track_async_task.assert_not_called()
         mock_maintenance_manager.reconcile_incident.assert_awaited_once_with(incident, update_message=False)
