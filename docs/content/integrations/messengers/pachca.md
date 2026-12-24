@@ -8,6 +8,8 @@
 
 ## Create a bot
 
+To create the bot as a non-administrator, **Who can create integrations** in the workspace settings must be set to **Admins and employees** (default).
+
 1. In Pachca go to **Integrations** > **Bots** and create a bot:
     - set the name to "IMPulse"
     - optionally set [our logo](https://github.com/eslupmi/site/blob/main/static/logo.png?raw=true) as the avatar
@@ -40,7 +42,7 @@ Users log in to the IMPulse UI with their Pachca account. Only users listed in [
     - in the bot's requested access settings select at least one permission (OAuth requires one; IMPulse needs none of them)
     - use "Client ID" as ENV `AUTH_CLIENT_ID`[↰](../../envs.md)
     - use "Client Secret" as ENV `AUTH_CLIENT_SECRET`[↰](../../envs.md)
-3. By default only workspace administrators may authorize bots in Pachca. To let other users log in, allow all employees to create personal tokens in the workspace settings. Guests can't log in. See [OAuth setup](https://dev.pachca.com/guides/oauth/setup) and [consent restrictions](https://dev.pachca.com/guides/oauth/consent)
+3. By default only workspace administrators may authorize bots in Pachca. To let other users log in, set **Who can create personal tokens** to **All employees** in the workspace settings. Guests can't log in. See [OAuth setup](https://dev.pachca.com/guides/oauth/setup) and [consent restrictions](https://dev.pachca.com/guides/oauth/consent)
 
 ## Configure channels
 
