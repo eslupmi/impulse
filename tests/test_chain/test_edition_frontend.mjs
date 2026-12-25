@@ -27,6 +27,17 @@ test('community adds no condition controls or metadata', () => {
     assert.deepEqual(step, {user: 'alice'});
 });
 
+test('community preserves opaque conditions on existing rows without rendering them', () => {
+    const row = {};
+    const otherRow = {};
+    const expression = 'team = " core "';
+    community.mountCondition(row, {user: 'alice', if: expression});
+    community.mountCondition(otherRow, {user: 'bob'});
+    assert.deepEqual(community.readStepMetadata(row), {if: expression});
+    assert.deepEqual(community.readStepMetadata(otherRow), {});
+    assert.equal(community.conditionText({if: expression}), '');
+});
+
 test('enterprise round-trips condition text without evaluating it', {skip: !enterprise}, () => {
     const expression = 'team = " core "';
     const container = {querySelector: () => ({value: `  ${expression}  `})};

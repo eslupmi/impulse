@@ -356,8 +356,6 @@ class TestUiChainsWebsocketAuth:
         assert message == {"event": "ui_chains_saved", "success": True, "data": saved}
 
     @pytest.mark.parametrize("edition, step, detail", [
-        ("community", {"user": "alice", "if": 'severity = "private"'},
-         "Conditional chain steps require the Enterprise edition."),
         ("enterprise", {"user": "alice", "if": "severity == 'private'"},
          'Invalid Run if condition. Use a comparison such as severity != "warning".'),
         ("enterprise", {"user": "alice", "if": 'severity =~ "[private"'}, "Invalid regular expression in Run if."),
@@ -367,7 +365,6 @@ class TestUiChainsWebsocketAuth:
         self, authenticated_client, tmp_path, monkeypatch, edition, step, detail
     ):
         # Exercise the matcher contract without requiring Enterprise to be installed.
-        monkeypatch.setattr("app.im.chain.ui_chains_store.EDITION", edition)
         validator = validate_community_step if edition == "community" else lambda item: Matcher(item.condition)
         monkeypatch.setattr("app.im.chain.conditions.validate_step", validator)
         with patch("app.im.chain.ui_chains_store.get_environment_config") as env:
@@ -379,6 +376,31 @@ class TestUiChainsWebsocketAuth:
                           "data": {"id": "shift-1", "steps": [step]}})
             assert ws.receive_json() == {"event": "ui_chains_saved", "success": False, "detail": detail}
         assert not (tmp_path / "ui_chains" / "primary.ics").exists()
+
+    def test_community_saves_opaque_condition_with_warning(
+        self, authenticated_client, tmp_path, monkeypatch, caplog
+    ):
+        monkeypatch.setattr("app.im.chain.conditions.validate_step", validate_community_step)
+        with patch("app.im.chain.ui_chains_store.get_environment_config") as env:
+            env.return_value.storage_root = str(tmp_path)
+            store = UIChainsStore()
+
+        now = datetime.now(timezone.utc)
+        steps = [{"user": "alice", "if": 'severity = "private"'}]
+        shift = {"id": "shift-1", "start": now.isoformat(),
+                 "end": (now + timedelta(hours=1)).isoformat(), "steps": steps}
+        with patch("app.routes.ui_chains_store", store), \
+                patch("app.im.chain.ui_chains_store.get_config") as config, \
+                authenticated_client.websocket_connect("/ws") as ws:
+            config.return_value.incident.timeouts.get.return_value = "7d"
+            ws.receive_json()
+            ws.send_json({"event": "save_ui_chains", "chain_name": "primary", "data": shift})
+            result = ws.receive_json()
+
+        assert result["success"] is True
+        assert result["data"][0]["steps"] == steps
+        assert store.load_shifts("primary")[0]["steps"] == steps
+        assert any(record.levelname == "WARNING" and "ignored" in record.message for record in caplog.records)
 
     def test_save_failure_does_not_expose_stored_shifts(self, authenticated_client):
         with patch("app.routes.ui_chains_store") as store, authenticated_client.websocket_connect("/ws") as ws:

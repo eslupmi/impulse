@@ -1,11 +1,13 @@
-"""Community chains support unconditional steps only."""
+"""Community chains run all steps without evaluating Enterprise conditions."""
+from app.logging import logger
 
 
 def validate_step(step):
-    # The schema maps YAML `if` to `condition`. Reject it so the step cannot run unconditionally.
     expression = step.get('if') if isinstance(step, dict) else getattr(step, 'condition', None)
     if expression is not None:
-        raise ValueError("Conditional chain steps require the Enterprise edition")
+        if not isinstance(expression, str):
+            raise ValueError("Chain step condition must be a string")
+        logger.warning("Enterprise feature 'Conditional Chain' is ignored in the Community edition; chain step runs unconditionally")
 
 
 def matches_step(step, _labels):

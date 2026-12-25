@@ -1,10 +1,11 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
 from app.im.chain.ui_chains_store import UIChainsStore
+from community.app.im.chain.conditions import matches_step as matches_community_step
 from community.app.im.chain.conditions import validate_step as validate_community_step
 
 
@@ -23,13 +24,11 @@ def _shift(steps, start='2026-11-06T00:00:00Z', end='2026-11-07T00:00:00Z'):
 
 
 @pytest.mark.parametrize('steps', [
-    [{'user': 'alice', 'if': 'severity = "critical"'}],
-    [{'user': 'alice', 'if': 'invalid'}],
     [{'user': 'alice', 'wait': '5m'}],
     [{'wait': 'invalid'}],
     {'user': 'alice'},
 ])
-def test_rejects_invalid_or_unavailable_steps_before_creating_file(store, steps):
+def test_rejects_invalid_steps_before_creating_file(store, steps):
     success, saved = store.upsert_shift('main', _shift(steps))
 
     assert not success
@@ -37,31 +36,60 @@ def test_rejects_invalid_or_unavailable_steps_before_creating_file(store, steps)
     assert not Path(store._calendar_path('main')).exists()
 
 
-@pytest.mark.parametrize('operation', ['replace', 'delete', 'prune', 'active', 'preflight'])
-@pytest.mark.parametrize('condition', ['severity = "critical"', 'invalid'])
-def test_unsupported_saved_shift_remains_readable_and_unchanged(store, operation, condition):
-    assert store._write_shifts('main', [_shift([{'user': 'alice', 'if': condition}])])
+@pytest.mark.parametrize('condition', ['severity = "never"', 'invalid'])
+def test_saved_condition_runs_unconditionally_without_changing_storage(
+    store, sample_incident, monkeypatch, caplog, condition
+):
+    now = datetime.now(UTC)
+    steps = [{'user': 'alice', 'if': condition}]
+    assert store._write_shifts('main', [_shift(
+        steps, (now - timedelta(hours=1)).isoformat(), (now + timedelta(hours=1)).isoformat(),
+    )])
     path = Path(store._calendar_path('main'))
     original = path.read_bytes()
-    now = datetime(2026, 11, 6, 12, tzinfo=UTC)
 
-    if operation == 'replace':
-        success, _ = store.upsert_shift('main', _shift([{'user': 'bob'}]))
-        assert not success
-    elif operation == 'delete':
-        success, _ = store.delete_shift('main', 'saved')
-        assert not success
-    elif operation == 'prune':
-        assert store.prune_expired_shifts('main', datetime(2027, 1, 1, tzinfo=UTC)) == 0
-    elif operation == 'active':
-        with pytest.raises(ValueError):
-            store.get_steps_for_now('main', now)
-    else:
-        with pytest.raises(ValueError, match="Invalid saved UI chain 'main'"):
-            store.validate_persisted_steps()
+    assert store.validate_persisted_steps() == ['main']
+    assert store.get_steps_for_now('main', now) == steps
 
+    monkeypatch.setattr('app.incident.incident.matches_step', matches_community_step)
+    with patch('app.incident.incident.ui_chains_store', store), \
+            patch('app.incident.incident.get_config') as config, \
+            patch.object(sample_incident, 'dump'):
+        config.return_value.messenger.chains = {'main': {'type': 'ui'}}
+        sample_incident.generate_chain({}, 'main')
+
+    assert [(step['name'], step['value']) for step in sample_incident.chain_steps] == [('user', 'alice')]
     assert path.read_bytes() == original
-    assert store.load_shifts('main')[0]['steps'][0]['if'] == condition
+    assert any(record.levelname == 'WARNING' and 'Enterprise' in record.message
+               and 'ignored' in record.message for record in caplog.records)
+
+
+def test_community_prunes_only_expired_conditional_shifts(store):
+    condition = 'severity = "critical"'
+    steps = [{'user': 'alice', 'if': condition}]
+    assert store._write_shifts('expired', [_shift(steps, '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z')])
+    assert store._write_shifts('future', [_shift(steps, '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')])
+    future_path = Path(store._calendar_path('future'))
+    original = future_path.read_bytes()
+
+    assert store.prune_all(datetime(2026, 11, 6, tzinfo=UTC)) == 1
+    assert store.load_shifts('expired') == []
+    assert future_path.read_bytes() == original
+    assert store.load_shifts('future')[0]['steps'] == steps
+
+
+def test_community_can_update_and_delete_a_saved_conditional_shift(store):
+    now = datetime.now(UTC)
+    steps = [{'user': 'alice', 'if': 'severity = "critical"'}]
+    shift = _shift(steps, now.isoformat(), (now + timedelta(hours=1)).isoformat())
+    assert store._write_shifts('main', [shift])
+
+    success, saved = store.upsert_shift('main', {**shift, 'end': (now + timedelta(hours=2)).isoformat()})
+    assert success
+    assert saved[0]['steps'] == steps
+    success, saved = store.delete_shift('main', 'saved')
+    assert success
+    assert saved == []
 
 
 def test_prune_all_preflights_inactive_shifts_before_removing_any_file(store):
@@ -69,7 +97,7 @@ def test_prune_all_preflights_inactive_shifts_before_removing_any_file(store):
         [{'user': 'alice'}], '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z',
     )])
     assert store._write_shifts('inactive', [_shift(
-        [{'user': 'alice', 'if': 'severity = "critical"'}],
+        [{'wait': 'invalid'}],
         '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z',
     )])
     originals = {Path(store._calendar_path(name)): Path(store._calendar_path(name)).read_bytes()
