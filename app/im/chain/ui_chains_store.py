@@ -10,7 +10,6 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.config.config import get_config
 from app.config.environment import get_environment_config
-from app.edition import EDITION
 from app.im.chain.conditions import validate_steps
 from app.logging import logger
 from app.storage import S3Storage, get_storage
@@ -104,8 +103,6 @@ class InvalidShiftSteps(ValueError):
     def __init__(self, error: ValueError):
         if isinstance(error, ValidationError):
             detail = "Invalid shift steps. Check each action and its value."
-        elif EDITION == "community":
-            detail = "Conditional chain steps require the Enterprise edition."
         elif isinstance(error.__cause__, re.error):
             detail = "Invalid regular expression in Run if."
         else:

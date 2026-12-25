@@ -64,14 +64,10 @@ assert get_environment_config().dev_edition == 'community'
 assert EDITION == 'community'
 os.environ['DEV_EDITION'] = 'enterprise'
 assert matches_step({'user': 'alice'}, {}) is True
-try:
-    matches_step({'if': 'severity = "critical"', 'user': 'alice'}, {'severity': 'critical'})
-except ValueError as exc:
-    assert 'Enterprise' in str(exc)
-else:
-    raise AssertionError('Community silently executed a conditional step')
+assert matches_step({'if': 'severity = "critical"', 'user': 'alice'}, {}) is True
 """)
     assert result.returncode == 0, result.stderr
+    assert "Enterprise" in result.stdout and "ignored" in result.stdout
 
 
 def test_enterprise_is_selected_or_missing_without_fallback():
@@ -108,7 +104,7 @@ assert not any(name == 'app' or name.startswith('app.') for name in sys.modules)
 
 
 
-@pytest.mark.parametrize('condition', [True, 1, [], {}, 'invalid'])
+@pytest.mark.parametrize('condition', [True, 1, [], {}])
 def test_application_rejects_invalid_conditions_even_in_ui_only_configuration(condition):
     with pytest.raises(ValidationError):
         ImpulseConfig(messenger={
@@ -117,10 +113,19 @@ def test_application_rejects_invalid_conditions_even_in_ui_only_configuration(co
         })
 
 
+@pytest.mark.skipif(EDITION != 'enterprise', reason='Enterprise matcher policy')
+def test_enterprise_rejects_invalid_condition_syntax():
+    with pytest.raises(ValidationError):
+        ImpulseConfig(messenger={
+            'type': 'none',
+            'chains': {'oncall': [{'user': 'alice', 'if': 'invalid'}]},
+        })
+
+
 @pytest.mark.skipif(EDITION != 'community', reason='Community availability policy')
 @pytest.mark.parametrize('kind', ['simple', 'schedule', 'cloud'])
 @pytest.mark.parametrize('prevalidated', [False, True])
-def test_community_rejects_configuration_conditions(kind, prevalidated):
+def test_community_accepts_configuration_conditions_with_warning(kind, prevalidated, caplog):
     steps = [{'user': 'alice', 'if': CONDITION}]
     definitions = {
         'simple': steps,
@@ -130,25 +135,28 @@ def test_community_rejects_configuration_conditions(kind, prevalidated):
     config = {'type': 'none', 'admin_users': [], 'chains': {'oncall': definitions[kind]}}
     if prevalidated:
         config = BaseApplicationConfig(**config)
-    with pytest.raises(ValidationError, match='require the Enterprise edition'):
-        ImpulseConfig(messenger=config)
+    parsed = ImpulseConfig(messenger=config)
+    assert parsed.messenger.chains['oncall']
+    assert any(r.levelname == 'WARNING' and 'ignored' in r.message for r in caplog.records)
 
 
 @pytest.mark.skipif(EDITION != 'community', reason='Community availability policy')
-def test_community_rejects_calendar_conditions_before_schedule_publication():
+def test_community_accepts_calendar_conditions_before_schedule_publication(caplog):
     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
     chain.name = 'oncall'
     chain._registries = {'users': {'alice': {}}}
-    with pytest.raises(ValueError, match='require the Enterprise edition'):
-        chain._convert_event_to_matcher({
-            'description': f'- user: alice\n  if: {CONDITION}',
-            'start': {'dateTime': '2026-11-06T09:00:00+00:00'},
-            'end': {'dateTime': '2026-11-06T10:00:00+00:00'},
-        })
+    entry = chain._convert_event_to_matcher({
+        'description': f'- user: alice\n  if: {CONDITION}',
+        'start': {'dateTime': '2026-11-06T09:00:00+00:00'},
+        'end': {'dateTime': '2026-11-06T10:00:00+00:00'},
+    })
+    assert entry.steps[0].condition == CONDITION
+    assert matches_step(entry.steps[0], {}) is True
+    assert any(r.levelname == 'WARNING' and 'ignored' in r.message for r in caplog.records)
 
 
 @pytest.mark.skipif(EDITION != 'community', reason='Community availability policy')
-def test_unsupported_calendar_edit_invalidates_old_unconditional_schedule():
+def test_community_calendar_edit_keeps_schedule_and_condition():
     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
     chain.name = 'oncall'
     chain.default_steps = []
@@ -162,9 +170,9 @@ def test_unsupported_calendar_edit_invalidates_old_unconditional_schedule():
     assert chain.schedule[0].steps[0].user == 'alice'
 
     event['description'] += f"\n  if: {CONDITION}"
-    with pytest.raises(ValueError, match='require the Enterprise edition'):
-        chain._update_schedule([event])
-    assert chain.schedule == []
+    chain._update_schedule([event])
+    assert chain.schedule[0].steps[0].condition == CONDITION
+    assert matches_step(chain.schedule[0].steps[0], {}) is True
 
 
 def test_null_condition_and_metadata_do_not_change_the_action():

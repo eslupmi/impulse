@@ -292,7 +292,9 @@ Below are all the configuration options supported by IMPulse.
 
         The `if` key works in the steps of every escalation chain type: simple escalation chains, `steps` of [schedule](#schedule-chains) escalation chains, `default_steps` and event descriptions of [cloud](#cloud-chains) escalation chains, and [UI](#ui-chains) escalation chains (the condition icon in the value field of a step).
 
-        An invalid condition, including an invalid regular expression, is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed. The Community edition rejects escalation chains with the `if` key the same way.
+        An invalid condition, including an invalid regular expression, is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed.
+
+        The Community edition does not check conditions. It runs every step with the `if` key as if it had no condition, including `wait` and `chain` steps, and logs a warning. The conditions stay saved and work again in the Enterprise edition. Before switching from Enterprise to Community, review such escalation chains: the steps that were skipped by their conditions will run, so more people may be notified.
 
         ```yaml
         # Call Dmitry for critical incidents. Skip the CTO for the internal team.
