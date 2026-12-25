@@ -16,7 +16,7 @@ TOKEN = 'reflected-write-secret'
 def write_provider(provider_id, responses):
     factory = {'slack': SlackProvider, 'mattermost': MattermostProvider, 'telegram': TelegramProvider}[provider_id]
     provider = factory(config_for(provider_id), {
-        'SLACK_BOT_USER_OAUTH_TOKEN': TOKEN, 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': TOKEN, 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': TOKEN, 'TELEGRAM_BOT_TOKEN': TOKEN,
     })
     provider.http = Mock(post=AsyncMock(side_effect=responses), put=AsyncMock(side_effect=responses))
