@@ -7,10 +7,7 @@
 - An active maintenance window can be [ended early](https://impulse.bot/docs/v3.9.0/concepts/maintenance/#ending-a-period-early) with the **End now** button on its notification ([#729](https://github.com/eslupmi/impulse/issues/729))
 - Incidents keep a `history` of status changes, assignments, freezes, tasks and escalation results, available in the API ([#635](https://github.com/eslupmi/impulse/issues/635))
 - Incidents can be filtered by the built-in hidden columns `_uniq_id` and `_status`, e.g. `_status="firing"` ([#621](https://github.com/eslupmi/impulse/issues/621))
-
-> [!TIP]
-> **Enterprise**
-> - Escalation chain steps can have a [condition](https://impulse.bot/docs/v3.9.0/config_file/#stepif), e.g. `if: severity = "critical"`: the step runs only for incidents whose labels match it
+- **Enterprise:** Escalation chain steps can have a [condition](https://impulse.bot/docs/v3.9.0/config_file/#stepif), e.g. `if: severity = "critical"`: the step runs only for incidents whose labels match it
 
 ### Tasks
 - Added `POST /api/incidents/{uniq_id}/` [endpoints](https://impulse.bot/docs/v3.9.0/concepts/api/) to freeze, unfreeze, assign, unassign and create tasks; the old endpoints are deprecated and will be removed in `v4.0.0` ([#614](https://github.com/eslupmi/impulse/issues/614))
@@ -27,10 +24,7 @@
 - UI keeps the filter close buttons in place, so several filters can be closed without moving the mouse ([#634](https://github.com/eslupmi/impulse/issues/634))
 - UI recalculates the number of incidents per page when the browser window is resized ([#742](https://github.com/eslupmi/impulse/issues/742))
 - UI outlines the filter input and table edges, and hides the page switcher when there is only one page ([#740](https://github.com/eslupmi/impulse/issues/740))
-
-> [!TIP]
-> **Enterprise**
-> - Every instance sends an anonymized [usage report](https://impulse.bot/docs/v3.9.0/editions/#usage-reports) to the license server at startup and then once a day
+- **Enterprise:** Every instance sends an anonymized [usage report](https://impulse.bot/docs/v3.9.0/editions/#usage-reports) to the license server at startup and then once a day
 
 ### Bugs
 - The escalation chain resumes after maintenance ends, a firing incident is no longer left without notifications ([#791](https://github.com/eslupmi/impulse/issues/791))
