@@ -366,56 +366,42 @@ class TestRoutes:
         handler = Mock()
         handler.freeze = AsyncMock(return_value=True)
         handler.unfreeze = AsyncMock(return_value=True)
-        messenger = Mock()
-        messenger.resolve_freeze_time = Mock(return_value=datetime(2027, 1, 1, tzinfo=UTC))
         fastapi_app = FastAPI()
-        fastapi_app.state.messenger = messenger
         fastapi_app.state.incidents = Incidents([incident])
         fastapi_app.state.queue_manager = Mock(alert_freeze_handler=handler)
         fastapi_app.include_router(create_router(''))
-        return fastapi_app, handler, messenger
+        return fastapi_app, handler
 
     @staticmethod
     async def _post(fastapi_app, path, body=None):
         async with AsyncClient(transport=ASGITransport(app=fastapi_app), base_url='http://test') as client:
             return await client.post(path, json=body or {})
 
-    async def test_freeze_with_option(self, api, incident):
-        fastapi_app, handler, messenger = api
-        response = await self._post(
-            fastapi_app, f'/api/incidents/{incident.uniq_id}/alerts/f1/freeze', {'freeze_option': 'tomorrow'},
-        )
-
-        assert response.status_code == 200
-        messenger.resolve_freeze_time.assert_called_once_with('tomorrow', None)
-        handler.freeze.assert_awaited_once_with(incident, 'f1', datetime(2027, 1, 1, tzinfo=UTC), '')
-
     async def test_freeze_with_until(self, api, incident):
-        fastapi_app, handler, messenger = api
+        fastapi_app, handler = api
         response = await self._post(
             fastapi_app, f'/api/incidents/{incident.uniq_id}/alerts/f1/freeze', {'until': '2027-02-01T09:00:00Z'},
         )
 
         assert response.status_code == 200
-        until = messenger.resolve_freeze_time.call_args.args[0]
-        assert until == datetime(2027, 2, 1, 9, tzinfo=UTC)
+        handler.freeze.assert_awaited_once_with(incident, 'f1', datetime(2027, 2, 1, 9, tzinfo=UTC), '')
 
     @pytest.mark.parametrize('fingerprint, body, status', [
         ('f1', {}, 422),
         ('f1', {'freeze_option': 'tomorrow', 'until': '2027-02-01T09:00:00Z'}, 422),
-        ('f1', {'freeze_option': 'forever'}, 422),
+        ('f1', {'freeze_option': 'tomorrow'}, 422),
         ('f1', {'until': '2027-02-01'}, 422),
-        ('missing', {'freeze_option': 'tomorrow'}, 404),
+        ('missing', {'until': '2027-02-01T09:00:00Z'}, 404),
     ])
     async def test_freeze_rejects_bad_requests(self, api, incident, fingerprint, body, status):
-        fastapi_app, handler, _ = api
+        fastapi_app, handler = api
         response = await self._post(fastapi_app, f'/api/incidents/{incident.uniq_id}/alerts/{fingerprint}/freeze', body)
 
         assert response.status_code == status
         handler.freeze.assert_not_awaited()
 
     async def test_freeze_rejects_frozen_alert_and_closed_incident(self, api, incident):
-        fastapi_app, handler, _ = api
+        fastapi_app, handler = api
         path = f'/api/incidents/{incident.uniq_id}/alerts/f1/freeze'
         _freeze(incident, 'f1')
 
@@ -430,7 +416,7 @@ class TestRoutes:
         handler.freeze.assert_not_awaited()
 
     async def test_unfreeze(self, api, incident):
-        fastapi_app, handler, _ = api
+        fastapi_app, handler = api
         not_frozen = await self._post(fastapi_app, f'/api/incidents/{incident.uniq_id}/alerts/f1/unfreeze')
         _freeze(incident, 'f1')
         unfrozen = await self._post(fastapi_app, f'/api/incidents/{incident.uniq_id}/alerts/f1/unfreeze')
@@ -440,4 +426,3 @@ class TestRoutes:
         assert unfrozen.status_code == 200
         handler.unfreeze.assert_awaited_once_with(incident, 'f1')
         assert missing.status_code == 404
-
