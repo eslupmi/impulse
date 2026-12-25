@@ -1,5 +1,47 @@
 # Changelog
 
+## v3.9.0
+
+### Features
+- A single alert inside an incident can be [frozen](https://impulse.bot/docs/v3.9.0/concepts/freeze/#alert-freeze) from the UI and API ([#737](https://github.com/eslupmi/impulse/issues/737))
+- An active maintenance window can be [ended early](https://impulse.bot/docs/v3.9.0/concepts/maintenance/#ending-a-period-early) with the **End now** button on its notification ([#729](https://github.com/eslupmi/impulse/issues/729))
+- Incidents keep a `history` of status changes, assignments, freezes, tasks and escalation results, available in the API ([#635](https://github.com/eslupmi/impulse/issues/635))
+- Incidents can be filtered by the built-in hidden columns `_uniq_id` and `_status`, e.g. `_status="firing"` ([#621](https://github.com/eslupmi/impulse/issues/621))
+
+> [!TIP]
+> **Enterprise**
+> - Escalation chain steps can have a [condition](https://impulse.bot/docs/v3.9.0/config_file/#stepif), e.g. `if: severity = "critical"`: the step runs only for incidents whose labels match it
+
+### Tasks
+- Added `POST /api/incidents/{uniq_id}/` [endpoints](https://impulse.bot/docs/v3.9.0/concepts/api/) to freeze, unfreeze, assign, unassign and create tasks; the old endpoints are deprecated and will be removed in `v4.0.0` ([#614](https://github.com/eslupmi/impulse/issues/614))
+- `--downgrade` now requires `VERSION` ([#685](https://github.com/eslupmi/impulse/issues/685))
+- Environment variable validation errors are logged in JSON at startup ([#715](https://github.com/eslupmi/impulse/issues/715))
+- Expired UI sessions are deleted ([#616](https://github.com/eslupmi/impulse/issues/616))
+- UI shows an error, and the log explains the reason, when a user who is not in `messenger.users` tries to log in ([#704](https://github.com/eslupmi/impulse/issues/704))
+- UI loads new JS and CSS after an IMPulse update without a manual refresh ([#615](https://github.com/eslupmi/impulse/issues/615))
+- UI replaces the active maintenance popup with a [notification](https://impulse.bot/docs/v3.9.0/concepts/ui/#notifications) panel ([#728](https://github.com/eslupmi/impulse/issues/728))
+- UI keeps the filters empty after a reload or in a shared link instead of applying the default ones again ([#655](https://github.com/eslupmi/impulse/issues/655))
+- UI expands an incident on a click on its row, the expand button is removed ([#630](https://github.com/eslupmi/impulse/issues/630))
+- UI shows the filter **+/-** icons only on hover over a cell value ([#659](https://github.com/eslupmi/impulse/issues/659))
+- UI splits the incident status indicator by alerts (up to five segments) instead of showing an alert counter ([#631](https://github.com/eslupmi/impulse/issues/631))
+- UI keeps the filter close buttons in place, so several filters can be closed without moving the mouse ([#634](https://github.com/eslupmi/impulse/issues/634))
+- UI recalculates the number of incidents per page when the browser window is resized ([#742](https://github.com/eslupmi/impulse/issues/742))
+- UI outlines the filter input and table edges, and hides the page switcher when there is only one page ([#740](https://github.com/eslupmi/impulse/issues/740))
+
+> [!TIP]
+> **Enterprise**
+> - Every instance sends an anonymized [usage report](https://impulse.bot/docs/v3.9.0/editions/#usage-reports) to the license server at startup and then once a day
+
+### Bugs
+- The escalation chain resumes after maintenance ends, a firing incident is no longer left without notifications ([#791](https://github.com/eslupmi/impulse/issues/791))
+- A deleted messenger message no longer breaks startup and status updates of the incident ([#733](https://github.com/eslupmi/impulse/issues/733))
+- `/ws` rejects connections from other origins; the unused `CORS_ALLOWED_ORIGINS` variable is removed ([#667](https://github.com/eslupmi/impulse/issues/667))
+- `--downgrade v3.6.0` no longer fails on maintenance windows after incidents are already downgraded ([#694](https://github.com/eslupmi/impulse/issues/694))
+- A frozen incident shows the full name of the assignee from the messenger instead of the `impulse.yml` key ([#717](https://github.com/eslupmi/impulse/issues/717))
+- UI Chains allows saving repeating shifts that do not overlap in any order ([#793](https://github.com/eslupmi/impulse/issues/793))
+- UI Chains calendar shows shift repeats for any period, without the limit of 52 repeats ([#788](https://github.com/eslupmi/impulse/issues/788))
+- UI no longer lags while editing a shift in UI Chains ([#804](https://github.com/eslupmi/impulse/issues/804))
+
 ## v3.8.1
 
 ### Bugs
