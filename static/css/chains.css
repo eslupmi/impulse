@@ -1178,10 +1178,6 @@
     margin-bottom: 12px;
 }
 
-.step-item > label {
-    margin-top: 8px;
-}
-
 .step-controls {
     display: flex;
     gap: 8px;
@@ -1203,6 +1199,135 @@
 
 .step-controls .step-value-wrapper .step-value {
     width: 100%;
+}
+
+.step-value-wrapper.with-condition .step-value {
+    padding-right: 38px;
+}
+
+.btn-condition {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg-primary);
+    transform: translateY(-50%);
+    opacity: 0;
+    cursor: pointer;
+}
+
+.step-item:hover .btn-condition,
+.step-item:focus-within .btn-condition {
+    opacity: 0.5;
+}
+
+@media (hover: none) {
+    .btn-condition {
+        opacity: 0.5;
+    }
+}
+
+.step-item .btn-condition:is(:hover, :focus-visible, .active, [aria-expanded="true"]) {
+    opacity: 1;
+}
+
+.btn-condition:is(:hover, [aria-expanded="true"]) {
+    background: var(--bg-primary);
+}
+
+.btn-condition:is(.active, [aria-expanded="true"]) {
+    color: var(--brand-secondary);
+}
+
+.btn-condition.error {
+    color: var(--status-badge-firing);
+}
+
+.btn-condition:is(:hover, :focus-visible)[aria-expanded="false"]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    max-width: 320px;
+    padding: 4px 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 1px solid var(--border-primary);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--fg-primary);
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 2200;
+}
+
+.step-condition-popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    padding: 0 10px;
+    border: 1px solid var(--brand-secondary);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    font-size: 13px;
+    z-index: 2200;
+}
+
+/* The arrow points to the condition button. */
+.step-condition-popover::after {
+    content: "";
+    position: absolute;
+    bottom: -5px;
+    right: 14px;
+    width: 8px;
+    height: 8px;
+    border-right: 1px solid var(--brand-secondary);
+    border-bottom: 1px solid var(--brand-secondary);
+    background: var(--bg-primary);
+    transform: rotate(45deg);
+}
+
+/* Next to the popover, the remove button of the previous step would look like a close button. */
+.step-item:has(+ .step-item .step-condition-popover:not(.hidden)) .btn-remove-step {
+    visibility: hidden;
+}
+
+.step-condition-field {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--fg-primary);
+    font-weight: 600;
+}
+
+.step-condition-field .step-condition {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-size: 13px;
+}
+
+.step-condition-error {
+    margin-bottom: 6px;
+    color: var(--status-badge-firing);
+    font-size: 11px;
+}
+
+.step-condition-error:empty {
+    display: none;
 }
 
 .step-value-options {

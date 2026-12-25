@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm';
 
 const source = await readFile(new URL('../../static/js/chains.js', import.meta.url), 'utf8');
 
-function setupEditor() {
+function setupEditor(invalidField = null) {
     const messages = [];
     const errors = [];
     const fields = {
@@ -15,6 +15,7 @@ function setupEditor() {
         'chain-repeat': {value: 'monthly'},
         'chain-until': {value: ''},
         'steps-container': {
+            querySelector: () => invalidField,
             querySelectorAll: () => [{querySelector: selector => ({value: selector === '.step-type' ? 'user' : 'alice'})}],
         },
         'chain-modal': {classList: {remove() {}}},
@@ -75,4 +76,12 @@ test('saveChain allows two overlapping monthly shifts but rejects a third', asyn
     await save(earlier);
     assert.equal(messages.length, 2);
     assert.deepEqual(errors, ['Cannot create more than two overlapping events']);
+});
+
+test('saveChain reports an invalid step field instead of saving', async () => {
+    let reported = 0;
+    const {save, messages} = setupEditor({reportValidity() { reported += 1; }});
+    await save(earlier);
+    assert.equal(reported, 1);
+    assert.deepEqual(messages, []);
 });
