@@ -15,8 +15,9 @@ permissions:
 
 jobs:
   build-and-push-image:
-    uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.4
+    uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.6
     with:
+      delete-untagged: true
       dockerfile: ${{ vars.DOCKERFILE || 'Dockerfile' }}
 
   deploy:
