@@ -155,23 +155,26 @@ class TestIncident:
         new_payload = sample_alert_payload.copy()
         new_payload['status'] = 'resolved'
 
-        with patch.object(sample_incident, 'update_status') as mock_update_status, \
-                patch.object(sample_incident, 'dump'):
-            mock_update_status.return_value = True
+        with patch.object(sample_incident, '_schedule_status_change_by_timeout'), \
+                patch.object(sample_incident, 'dump') as dump:
             status_updated, state_updated = sample_incident.update_state(new_payload)
 
-            assert status_updated is True
-            assert state_updated is True
-            assert sample_incident.payload == new_payload
+        assert status_updated is True
+        assert state_updated is True
+        assert sample_incident.status == 'resolved'
+        assert sample_incident.payload == new_payload
+        dump.assert_called_once()
 
     def test_update_state_no_changes(self, sample_incident, sample_alert_payload):
         """Test updating incident state when nothing changes."""
-        with patch.object(sample_incident, 'update_status') as mock_update_status:
-            mock_update_status.return_value = False
+        with patch.object(sample_incident, '_schedule_status_change_by_timeout') as schedule, \
+                patch.object(sample_incident, 'dump') as dump:
             status_updated, state_updated = sample_incident.update_state(sample_alert_payload)
 
-            assert status_updated is False
-            assert state_updated is False
+        assert status_updated is False
+        assert state_updated is False
+        schedule.assert_called_once()
+        dump.assert_called_once()
 
     def test_set_status(self, sample_incident):
         """Test setting status."""
@@ -294,6 +297,41 @@ class TestIncident:
         labels = Incident._get_firing_alerts_labels(alert_state)
         expected = [{"alert": "alert1"}, {"alert": "alert3"}]
         assert labels == expected
+
+    def test_history_survives_reload(self, sample_incident, tmp_path, mock_unified_config, monkeypatch):
+        incident = sample_incident
+        mock_unified_config.incident.timeouts['closed'] = '1d'
+        monkeypatch.setattr('app.incident.incident.get_config', lambda: mock_unified_config)
+        monkeypatch.setattr(Incident, 'get_current_filename', lambda self: str(tmp_path / 'incident.yml'))
+        incident.chain_enabled = True
+        chains = create_mock_chains_config({
+            'main': [{'wait': '1m'}, {'chain': 'nested'}, {'webhook': 'status'}],
+            'nested': [{'user': 'alice'}, {'group': 'ops'}, {'user_group': 'admins'}],
+        })
+        incident.generate_chain(chains, 'main')
+        incident.chain_update(0, True, 201)
+        incident.chain_update(1, True, 403)
+        incident.chain_update(2, True, 200)
+        incident.chain_update(3, True, 500, status='ok')
+        for status in ('firing', 'unknown', 'closed'):
+            incident.update_status(status)
+
+        loaded = Incident.load(incident.get_current_filename(), incident.config)
+        assert loaded.serialize()['history'] == incident.history
+        times = [event['datetime'] for event in loaded.history]
+        assert times == sorted(times)
+        assert all(t.tzinfo == timezone.utc for t in times)
+        assert [{k: v for k, v in event.items() if k != 'datetime'} for event in loaded.history] == [
+            {'type': 'status', 'value': 'firing'},
+            {'type': 'chain', 'value': 'start'},
+            {'type': 'chain_step', 'value': {'user': 'alice'}, 'result': 'ok'},
+            {'type': 'chain_step', 'value': {'group': 'ops'}, 'result': 'error'},
+            {'type': 'chain_step', 'value': {'user_group': 'admins'}, 'result': 'ok'},
+            {'type': 'chain_step', 'value': {'webhook': 'status'}, 'result': 'error'},
+            {'type': 'chain', 'value': 'finish'},
+            {'type': 'status', 'value': 'unknown'},
+            {'type': 'status', 'value': 'closed'},
+        ]
 
     def test_release(self, sample_incident):
         """Test releasing an incident."""
@@ -639,6 +677,7 @@ class TestIncident:
 
         incident = Incident.load('/test/incident.yml', incident_config)
 
+        assert incident.history == []
         assert incident.status == 'firing'
         assert incident.channel_id == 'C123456789'
         assert incident.payload == {'alertname': 'TestAlert', 'severity': 'critical'}
@@ -725,6 +764,8 @@ class TestIncident:
         result = sample_incident.get_table_data({})
 
         assert result['uniq_id'] == sample_incident.uniq_id
+        assert result['_uniq_id'] == sample_incident.uniq_id
+        assert result['_status'] == sample_incident.status
         assert result['indicator'] == sample_incident.status
         assert result['_alerts_count'] == 1
         assert 'group_labels' in result['_responsive_data']
@@ -765,6 +806,16 @@ class TestIncident:
 
         assert 'custom_field' in result
         assert 'another_field' in result
+
+    def test_hidden_filter_values_cannot_be_overridden_by_columns(self, sample_incident):
+        sample_incident.status = 'firing'
+        sample_incident.frozen_until = sample_incident.created
+
+        row = sample_incident.get_table_data({'_uniq_id': 'incident.status', '_status': 'incident.uniq_id'})
+
+        assert row['_uniq_id'] == sample_incident.uniq_id
+        assert row['_status'] == 'firing'
+        assert row['indicator'] == 'frozen'
 
     def test_created_datetime_handling(self, sample_alert_payload, incident_config):
         """Test that created datetime is set when not provided."""

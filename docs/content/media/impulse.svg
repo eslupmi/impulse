@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 954 134" width="954" height="134" role="img" aria-label="Alertmanager sends alerts to IMPulse, IMPulse sends incidents to a messenger">
+  <style>
+    text { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 19px; fill: #1d1c1d }
+    .b { font-weight: 700 }
+    .i { font-style: italic }
+    .muted { fill: #6b6a6c }
+    .sep { fill: #b9b9bb }
+    .link { fill: #1264a3 }
+    .code { font-family: Menlo, Consolas, "Liberation Mono", monospace; font-size: 16px; fill: #c01343 }
+    .pill { fill: #f6f6f7; stroke: #d9d9dc }
+    .status { fill: #888 }
+    .card { fill: #fff; stroke: #cfcfd4; stroke-width: 1.5 }
+    .btn { fill: #fff; stroke: #bcbcbe; stroke-width: 1.5 }
+    .node { fill: #fff; stroke: #cfcfd4; stroke-width: 1.5 }
+    .chip { fill: #f3f4f6; stroke: #cfcfd4; stroke-width: 1.2 }
+    .c { font-size: 16px }
+    .m { font-family: Menlo, Consolas, "Liberation Mono", monospace; font-size: 14px }
+    .line { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <path class="line" d="M200 65H354" stroke="#ee3b3b"/>
+  <path class="line" d="M345 59L354 65L345 71" stroke="#ee3b3b"/>
+  <text class="c" x="274" y="53" text-anchor="middle" style="fill:#7b8494;font-size:19px">alerts</text>
+  <path class="line" d="M560 65H714" stroke="#2f8fd8"/>
+  <path class="line" d="M705 59L714 65L705 71" stroke="#2f8fd8"/>
+  <text class="c" x="634" y="53" text-anchor="middle" style="fill:#7b8494;font-size:19px">incidents</text>
+  <rect class="node" x="0" y="0" width="200" height="130" rx="14"/>
+  <g transform="translate(70 18) scale(0.649)"><circle cx="46.2" cy="46.2" r="46.2" fill="#e04e2a"/><g fill="#fff"><path transform="translate(30.2 65.4)" d="M0 0 L28.68 0 L37.97 -9.29 L26.41 -8.27 L31.08 -19.46 L31.81 -31.1 L26.38 -43.42 L22.52 -34.79 L19.8 -24.42 L18.8 -34.46 L15.7 -44.9 L14.86 -54.83 L11.08 -48.05 L11.46 -39.58 L8.47 -31.32 L5.3 -39.47 L2.61 -43.59 L2.99 -36.26 L-0.08 -31.05 L-1.14 -19.2 L4.7 -8.27 L-5.97 -11.14 L-0.37 -1.45"/><rect x="30.3" y="68.4" width="28.6" height="4"/><path d="M35.3 75H53.9C52 80 48 82 44.5 82S37 80 35.3 75Z"/></g></g>
+  <text class="b" x="100" y="110" text-anchor="middle" style="font-size:20px">Alertmanager</text>
+  <rect class="node" x="360" y="0" width="200" height="130" rx="14"/>
+  <g transform="translate(430 18) scale(1.111)"><rect width="54" height="54" rx="12" fill="#333"/><path d="M4 36 11 27 19 45 35 10 43 37 51 23" fill="none" stroke="#38ade6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><g fill="#38ade6"><circle cx="11" cy="27" r="4"/><circle cx="19" cy="45" r="4.4"/><circle cx="35" cy="10" r="4.4"/><circle cx="43" cy="37" r="3.4"/></g></g>
+  <text class="b" x="460" y="110" text-anchor="middle" style="font-size:20px">IMPulse</text>
+  <rect class="node" x="720" y="0" width="230" height="130" rx="14"/>
+  <g transform="translate(736 29) scale(0.778)"><g transform="rotate(0 27 27)" fill="#36c5f0"><rect y="14.2" width="25" height="10.6" rx="5.3"/><path d="M19.7 11.6h-5.3a5.3 5.3 0 1 1 5.3-5.3Z" transform="translate(5.3 0)"/></g><g transform="rotate(90 27 27)" fill="#2eb67d"><rect y="14.2" width="25" height="10.6" rx="5.3"/><path d="M19.7 11.6h-5.3a5.3 5.3 0 1 1 5.3-5.3Z" transform="translate(5.3 0)"/></g><g transform="rotate(180 27 27)" fill="#ecb22e"><rect y="14.2" width="25" height="10.6" rx="5.3"/><path d="M19.7 11.6h-5.3a5.3 5.3 0 1 1 5.3-5.3Z" transform="translate(5.3 0)"/></g><g transform="rotate(270 27 27)" fill="#e01e5a"><rect y="14.2" width="25" height="10.6" rx="5.3"/><path d="M19.7 11.6h-5.3a5.3 5.3 0 1 1 5.3-5.3Z" transform="translate(5.3 0)"/></g></g>
+  <svg x="788" y="29" width="42" height="42" viewBox="69.005 87.248 553.695 553.695">
+<path clip-rule="evenodd" d="M496.909 147.716L499.54 200.779C542.559 248.303 559.539 315.609 538.125 378.865C506.159 473.292 400.753 522.93 302.694 489.735C204.635 456.54 151.057 353.081 183.023 258.653C204.508 195.186 259.171 151.953 322.48 140.505L356.685 100.091C249.969 97.2018 149.288 163.442 113.265 269.853C69.0048 400.598 139.114 542.468 269.859 586.729C400.604 630.99 542.474 560.88 586.735 430.135C622.7 323.895 583.148 210.308 496.909 147.716Z" fill="#222222" fill-rule="evenodd"/>
+<path clip-rule="evenodd" d="M435.623 304.289L433.812 230.109L432.359 187.424L431.376 150.444C431.376 150.444 431.581 132.612 430.959 128.422C430.828 127.54 430.551 126.822 430.221 126.196C430.18 126.108 430.141 126.02 430.096 125.934C430.049 125.854 430.003 125.78 429.954 125.705C429.27 124.528 428.195 123.572 426.804 123.101C425.381 122.619 423.909 122.738 422.631 123.29C422.604 123.3 422.579 123.309 422.552 123.32C422.4 123.388 422.255 123.465 422.109 123.546C421.503 123.841 420.887 124.223 420.284 124.808C417.244 127.758 406.575 142.048 406.575 142.048L383.331 170.826L356.248 203.851L309.749 261.677C309.749 261.677 288.411 288.308 293.126 321.088C297.841 353.868 322.211 369.837 341.117 376.238C360.023 382.638 389.082 384.756 412.74 361.581C436.396 338.405 435.623 304.289 435.623 304.289Z" fill="#222222" fill-rule="evenodd"/>
+</svg>
+  <g transform="translate(840 29) scale(0.778)"><circle cx="27" cy="27" r="27" fill="#2aabee"/><path d="M11 26.5 40 15.300c1.500-.5 2.600.4 2.200 2.300L37.300 40c-.4 1.700-1.400 2-2.700 1.300l-7.500-5.500-3.600 3.500c-.8.8-1.500.7-1.700-.6l-1.300-8.200L11.200 28.600c-1.400-.5-1.400-1.500-.2-2.100Z" fill="#fff"/><path d="M20.500 30.500 35 21.200 24.500 32l-1 7" fill="#d2e9f7"/></g>
+  <g transform="translate(892 29) scale(0.0820)"><circle cx="256" cy="256" r="256" fill="#000"/><path fill="#f4f4f4" fill-rule="evenodd" d="M433.159 158.901L333.885 59.7781C327.031 52.9351 314.854 52.0425 306.687 57.7845L81.8966 215.816C73.729 221.557 72.6636 231.759 79.5171 238.602L178.791 337.725C185.645 344.568 197.822 345.462 205.989 339.719L430.779 181.688C438.947 175.946 440.013 165.744 433.159 158.901ZM431.707 267.311L396.693 231.819L218.216 357.293C201.685 368.914 178.018 367.179 163.757 352.939L113.231 302.48L81.8686 324.868C73.7341 330.674 72.6731 340.993 79.4987 347.913L178.37 448.156C185.196 455.078 197.324 455.979 205.458 450.173L429.336 290.356C437.471 284.548 438.531 274.231 431.707 267.311Z"/></g>
+  <text class="b" x="835" y="110" text-anchor="middle" style="font-size:20px">Messenger</text>
+</svg>

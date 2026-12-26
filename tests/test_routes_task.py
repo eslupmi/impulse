@@ -20,20 +20,21 @@ def _app(incident, task_result):
     return app
 
 
-async def _post_task(app, uniq_id):
+async def _post_task(app, uniq_id, path='/task'):
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
-        return await client.post('/task', json={'uniq_id': uniq_id})
+        return await client.post(path.format(uniq_id=uniq_id), json={'uniq_id': uniq_id})
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('path', ['/task', '/api/incidents/{uniq_id}/task'])
 @pytest.mark.parametrize('task_result, message', [
     ({'success': False, 'message': 'Failed to create Jira task'}, 'Failed to create Jira task'),
     ({'success': False, 'message': 'Task management integration not available'},
      'Task management integration not available'),
     ({'success': False}, 'Could not create the task'),
 ])
-async def test_post_task_returns_502_when_creation_fails(sample_incident, task_result, message):
-    response = await _post_task(_app(sample_incident, task_result), sample_incident.uniq_id)
+async def test_post_task_returns_502_when_creation_fails(sample_incident, task_result, message, path):
+    response = await _post_task(_app(sample_incident, task_result), sample_incident.uniq_id, path)
 
     assert response.status_code == 502
     assert response.json() == {'detail': message}

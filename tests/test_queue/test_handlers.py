@@ -112,6 +112,8 @@ class TestAlertHandler:
             status='firing',
             update_state_return=(True, True)  # Status and state updated
         )
+        mock_incident.chain_is_active = True
+        mock_incident.chain_active_seconds = 0.0
         mock_incidents.get.return_value = mock_incident
 
         with patch('app.queue.handlers.alert_handler.get_config') as mock_get_config:
@@ -144,6 +146,8 @@ class TestAlertHandler:
         mock_incident.uuid = 'test-uuid-123'
         mock_incident.status = 'firing'
         mock_incident.chain_enabled = True
+        mock_incident.chain_is_active = True
+        mock_incident.chain_active_seconds = 0.0
         mock_incident.chain_steps = []
         mock_incident.status_enabled = True
         mock_incident.update_state.return_value = (False, False)  # No changes
@@ -195,8 +199,8 @@ class TestAlertHandler:
         incident = mock_incidents.add.call_args.args[0]
         mock_application.create_incident_message.assert_awaited_once()
         assert incident.status_update_datetime == now + timedelta(hours=6)
-        mock_queue.put.assert_awaited_once_with(
-            incident.status_update_datetime, QueueItemType.UPDATE_STATUS, incident.uniq_id,
+        mock_queue.update.assert_awaited_once_with(
+            incident.uniq_id, incident.status_update_datetime, incident.status,
         )
 
     @pytest.mark.asyncio
@@ -218,7 +222,7 @@ class TestAlertHandler:
         mock_application.create_incident_message.assert_awaited_once()
         mock_incidents.add.assert_not_called()
         mock_inhibition_manager.process_incident.assert_not_called()
-        mock_queue.put.assert_not_called()
+        mock_queue.update.assert_not_called()
         mock_queue.recreate.assert_not_called()
 
     @pytest.mark.asyncio
@@ -239,7 +243,7 @@ class TestAlertHandler:
 
         mock_incidents.add.assert_not_called()
         mock_inhibition_manager.process_incident.assert_not_called()
-        mock_queue.put.assert_not_called()
+        mock_queue.update.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_handle_exception(self, alert_handler, mock_incidents):
@@ -310,6 +314,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',
@@ -346,6 +351,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',
@@ -384,6 +390,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',
@@ -423,6 +430,7 @@ class TestStatusUpdateHandler:
         mock_incident.chain_enabled = True
         mock_incident.status_enabled = True
         mock_incident.payload = {'alertname': 'TestAlert'}
+        mock_incident.frozen_alerts = []
         mock_incident.status_update_datetime = create_test_datetime()
         mock_incident.next_status = {
             'firing': 'unknown',

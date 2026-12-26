@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 552 406" width="552" height="406" role="img" aria-label="Slack message of an incident: firing">
+  <style>
+    text { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 19px; fill: #1d1c1d }
+    .b { font-weight: 700 }
+    .i { font-style: italic }
+    .muted { fill: #6b6a6c }
+    .sep { fill: #b9b9bb }
+    .link { fill: #1264a3 }
+    .code { font-family: Menlo, Consolas, "Liberation Mono", monospace; font-size: 16px; fill: #c01343 }
+    .pill { fill: #f6f6f7; stroke: #d9d9dc }
+    .status { fill: #f61f1f }
+    .card { fill: #fff; stroke: #cfcfd4; stroke-width: 1.5 }
+    .btn { fill: #fff; stroke: #bcbcbe; stroke-width: 1.5 }
+  </style>
+  <rect class="card" x="0.75" y="0.75" width="550.5" height="404.5" rx="14"/>
+  <g transform="translate(0 0)">
+    <rect x="20" y="22" width="54" height="54" rx="12" fill="#333"/>
+    <path d="M24 58 31 49 39 67 55 32 63 59 71 45" fill="none" stroke="#38ade6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#38ade6"><circle cx="31" cy="49" r="4"/><circle cx="39" cy="67" r="4.4"/><circle cx="55" cy="32" r="4.4"/><circle cx="63" cy="59" r="3.4"/></g>
+    <text class="b" x="90" y="41" style="font-size:21px" textLength="78">IMPulse</text>
+    <rect x="177" y="25" width="38" height="20" rx="4" fill="#ececee"/>
+    <text class="b muted" x="196" y="40" text-anchor="middle" style="font-size:13px">APP</text>
+    <text class="muted" x="225" y="41" style="font-size:15px">10:42</text>
+  </g>
+  <g transform="translate(89 50)">
+    <path d="M13 0c1 6 9 9 10 18 .7 7-4 12-11 12S1 25.5 1 19c0-5 3-7 4-11 2 1 3 3 3 5 3-3 5-7 5-13Z" fill="#f4511e"/>
+    <path d="M13 9c0 5 6 6 6 12 0 5-3 8-7 8s-7-3-7-7c0-3 2-4 3-6 1 1 2 2 2 3 2-2 3-5 3-10Z" fill="#ff9d2e"/>
+    <path d="M12.5 18c0 3 3 4 3 7 0 2.5-1.5 4-3.5 4s-3.5-1.5-3.5-3.5c0-3 3-4 4-7.5Z" fill="#ffe27a"/>
+  </g>
+  <text class="i" x="121" y="73">HighMemoryUsage</text>
+  <rect class="status" x="90" y="96" width="5" height="212" rx="2.5"/>
+  <text x="110" y="114" xml:space="preserve"><tspan class="b">Memory is running out</tspan><tspan class="sep">  |  </tspan><tspan class="link">source</tspan><tspan class="sep">  |  </tspan><tspan class="link">runbook</tspan></text>
+  <text class="i" x="110" y="142">Memory usage is above 90% for 5 minutes</text>
+  <text x="110" y="186" xml:space="preserve"><tspan class="b">Instance:</tspan> node-1:9100</text>
+  <text class="b" x="110" y="230">Common labels:</text>
+  <text x="128" y="262" textLength="36">job=</text>
+  <rect class="pill" x="168.5" y="245.5" width="51" height="24" rx="5"/>
+  <text class="code" x="175" y="263" textLength="38">node</text>
+  <text x="128" y="295" textLength="74">severity=</text>
+  <rect class="pill" x="206.5" y="278.5" width="90" height="24" rx="5"/>
+  <text class="code" x="213" y="296" textLength="77">critical</text>
+  <rect class="status" x="90" y="328" width="5" height="54" rx="2.5"/>
+  <rect x="110" y="334" width="104" height="42" rx="9" fill="#007a5a"/>
+  <text class="b" x="162" y="361" text-anchor="middle" style="fill:#fff">Take It</text>
+  <rect class="btn" x="226.75" y="334.75" width="102.5" height="40.5" rx="9"/>
+  <text class="b" x="278" y="361" text-anchor="middle">Freeze</text>
+</svg>

@@ -1,5 +1,6 @@
+import {mountCondition, readStepMetadata, conditionText} from "../edition/js/chain_conditions.js";
 import {getSocket} from "./websocket.js";
-import {getBaseUrl, parseWeekStart} from "./utils.js";
+import {getBaseUrl, parseWeekStart, showError} from "./utils.js";
 import {
     attachNavListener,
     cleanupFullCalendarDragArtifacts,
@@ -34,26 +35,17 @@ let chainsPromiseResolve = null;
 let savePromiseResolve = null;
 let timedOutChainName = null;
 
-function getRepeatIntervalDays(repeat) {
-    switch (repeat) {
-        case 'daily': return 1;
-        case 'weekly': return 7;
-        case 'monthly': return 30;
-        case 'yearly': return 365;
-        default: return null;
-    }
-}
-
 function daysInMonth(year, month) {
     return new Date(year, month, 0).getDate();
 }
 
+// A DST gap can shift one occurrence. Anchor later months and years to the original local time.
 function getNextMonthly(baseStart, currentStart) {
     const year = currentStart.getMonth() === 11 ? currentStart.getFullYear() + 1 : currentStart.getFullYear();
     const month = currentStart.getMonth() === 11 ? 0 : currentStart.getMonth() + 1;
     const day = Math.min(baseStart.getDate(), daysInMonth(year, month + 1));
     return new Date(year, month, day,
-        currentStart.getHours(), currentStart.getMinutes(), currentStart.getSeconds(), currentStart.getMilliseconds());
+        baseStart.getHours(), baseStart.getMinutes(), baseStart.getSeconds(), baseStart.getMilliseconds());
 }
 
 function getNextYearly(baseStart, currentStart) {
@@ -65,7 +57,7 @@ function getNextYearly(baseStart, currentStart) {
         day = 28;
     }
     return new Date(year, month, day,
-        currentStart.getHours(), currentStart.getMinutes(), currentStart.getSeconds(), currentStart.getMilliseconds());
+        baseStart.getHours(), baseStart.getMinutes(), baseStart.getSeconds(), baseStart.getMilliseconds());
 }
 
 function getNextOccurrenceStart(baseStart, currentStart, repeat) {
@@ -84,31 +76,31 @@ function getNextOccurrenceStart(baseStart, currentStart, repeat) {
     }
 }
 
-function advanceRepeatStart(chain, startDate, currentStart, intervalDays, msPerDay) {
-    if (chain.repeat === 'monthly') {
-        const nextStart = new Date(startDate);
-        nextStart.setMonth(nextStart.getMonth() + Math.floor((currentStart.getTime() - startDate.getTime()) / (30 * msPerDay)) + 1);
-        return nextStart;
+// Start near the view, allowing for shifts already in progress at its left edge.
+function firstOccurrenceCandidate(start, repeat, duration, rangeStart) {
+    const earliest = new Date(rangeStart - duration);
+    if (earliest <= start) return start;
+
+    if (repeat === 'monthly' || repeat === 'yearly') {
+        // Step from the preceding period, avoiding overflow on the 29th–31st.
+        const previous = new Date(start);
+        const year = earliest.getFullYear();
+        const month = earliest.getMonth();
+        if (repeat === 'monthly') {
+            previous.setFullYear(year, month - 1, 1);
+        } else {
+            previous.setFullYear(year - 1, month, 1);
+        }
+        return getNextOccurrenceStart(start, previous, repeat);
     }
-    if (chain.repeat === 'yearly') {
-        const nextStart = new Date(startDate);
-        nextStart.setFullYear(nextStart.getFullYear() + Math.floor((currentStart.getTime() - startDate.getTime()) / (365 * msPerDay)) + 1);
-        return nextStart;
-    }
-    return new Date(currentStart.getTime() + intervalDays * msPerDay);
+
+    const interval = getNextOccurrenceStart(start, start, repeat) - start;
+    const elapsed = Math.floor((earliest - start) / interval);
+    return new Date(start.getTime() + elapsed * interval);
 }
 
-function pushOriginalIfInRange(chain, startDate, endDate, repeatEndDate, msPerDay, expandedEvents) {
-    if (!repeatEndDate || (endDate ? endDate <= repeatEndDate : startDate <= repeatEndDate)) {
-        const originalEvent = { ...chain, isOriginal: true };
-        if (repeatEndDate) {
-            const originalEnd = endDate ? endDate : new Date(startDate.getTime() + msPerDay);
-            if (Math.abs(originalEnd.getTime() - repeatEndDate.getTime()) < msPerDay) {
-                originalEvent.isLastOccurrence = true;
-            }
-        }
-        expandedEvents.push(originalEvent);
-    }
+function shiftDuration(chain, start) {
+    return chain.end ? new Date(chain.end) - start : 24 * 60 * 60 * 1000;
 }
 
 function occurrenceOverlapsRange(occurrenceStart, duration, repeatEndDate, rangeStart, rangeEnd) {
@@ -119,85 +111,57 @@ function occurrenceOverlapsRange(occurrenceStart, duration, repeatEndDate, range
     return rangeStart < occurrenceEnd && rangeEnd > occurrenceStart;
 }
 
+function calendarOccurrence(chain, start, current, duration) {
+    if (current.getTime() === start.getTime()) {
+        return {...chain, isOriginal: true};
+    }
+
+    const occurrenceStart = current.toISOString();
+    return {
+        ...chain,
+        id: `${chain.id}_${occurrenceStart}`,
+        originalId: chain.id,
+        start: occurrenceStart,
+        end: chain.end ? new Date(current.getTime() + duration).toISOString() : null,
+        isOccurrence: true,
+    };
+}
+
 function expandRecurringEvents(chains, rangeStart, rangeEnd) {
     const expandedEvents = [];
-    const msPerDay = 24 * 60 * 60 * 1000;
-    
-    chains.forEach(chain => {
-        if (!chain.repeat) {
-            expandedEvents.push(chain);
-            return;
-        }
-        
-        const startDate = new Date(chain.start);
-        const endDate = chain.end ? new Date(chain.end) : null;
-        const duration = endDate ? endDate.getTime() - startDate.getTime() : msPerDay;
-        const repeatEndDate = chain.repeatEnd ? new Date(chain.repeatEnd) : null;
-        const intervalDays = getRepeatIntervalDays(chain.repeat);
-        if (intervalDays === null) {
-            expandedEvents.push(chain);
-            return;
-        }
-        
-        pushOriginalIfInRange(chain, startDate, endDate, repeatEndDate, msPerDay, expandedEvents);
-        
-        let currentStart = new Date(startDate.getTime() + intervalDays * msPerDay);
-        const maxOccurrences = 52;
-        let count = 0;
-        const effectiveRangeEnd = repeatEndDate && repeatEndDate < rangeEnd ? repeatEndDate : rangeEnd;
-        let lastOccurrence = null;
-        
-        while (currentStart <= effectiveRangeEnd && count < maxOccurrences) {
-            const currentEnd = endDate ? new Date(currentStart.getTime() + duration) : new Date(currentStart.getTime() + msPerDay);
-            
-            if (repeatEndDate && currentEnd > repeatEndDate) {
-                break;
+    for (const chain of chains) {
+        const start = new Date(chain.start);
+        const duration = shiftDuration(chain, start);
+        if (!['daily', 'weekly', 'monthly', 'yearly'].includes(chain.repeat)) {
+            if (occurrenceOverlapsRange(start, duration, null, rangeStart, rangeEnd)) {
+                expandedEvents.push(chain);
             }
-            
-            if (currentStart >= rangeStart) {
-                const occurrence = {
-                    ...chain,
-                    id: `${chain.id}_${currentStart.toISOString()}`,
-                    originalId: chain.id,
-                    start: currentStart.toISOString(),
-                    end: endDate ? new Date(currentStart.getTime() + duration).toISOString() : null,
-                    isOccurrence: true,
-                };
-                lastOccurrence = occurrence;
-                expandedEvents.push(occurrence);
-            }
-            
-            const nextStart = advanceRepeatStart(chain, startDate, currentStart, intervalDays, msPerDay);
-            const nextEnd = endDate ? new Date(nextStart.getTime() + duration) : new Date(nextStart.getTime() + msPerDay);
-            if (repeatEndDate && (nextStart > effectiveRangeEnd || nextEnd > repeatEndDate)) {
-                if (lastOccurrence) {
-                    lastOccurrence.isLastOccurrence = true;
-                }
-                break;
-            }
-            
-            currentStart = nextStart;
-            count++;
+            continue;
         }
-        
-        if (repeatEndDate && lastOccurrence && !lastOccurrence.isLastOccurrence) {
-            const lastEnd = lastOccurrence.end ? new Date(lastOccurrence.end) : new Date(new Date(lastOccurrence.start).getTime() + msPerDay);
-            if (Math.abs(lastEnd.getTime() - repeatEndDate.getTime()) < msPerDay) {
-                lastOccurrence.isLastOccurrence = true;
+
+        const repeatEnd = chain.repeatEnd && new Date(chain.repeatEnd);
+        const lastAllowedStart = repeatEnd ? repeatEnd - duration : Infinity;
+        let current = firstOccurrenceCandidate(start, chain.repeat, duration, rangeStart);
+        while (current < rangeEnd && current <= lastAllowedStart) {
+            const next = getNextOccurrenceStart(start, current, chain.repeat);
+            if (occurrenceOverlapsRange(current, duration, repeatEnd, rangeStart, rangeEnd)) {
+                const event = calendarOccurrence(chain, start, current, duration);
+                event.isLastOccurrence = next > lastAllowedStart;
+                expandedEvents.push(event);
             }
+            current = next;
         }
-    });
-    
+    }
     return expandedEvents;
 }
 
-function prepareEventsForCalendar(chains) {
-    const now = new Date();
-    const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 3, 0);
+function calendarEvents({start, end}, successCallback) {
+    successCallback(prepareEventsForCalendar(cachedChains, start, end));
+}
+
+function prepareEventsForCalendar(chains, rangeStart, rangeEnd) {
     const expanded = expandRecurringEvents(chains, rangeStart, rangeEnd);
-    
-    return expanded.map((chain, index) => {
+    return expanded.map(chain => {
         const stepsText = formatStepsText(chain.steps);
         const priority = chain.priority ?? 2;
         const isOccurrence = !!chain.isOccurrence;
@@ -328,7 +292,9 @@ globalThis.handleUiChainsData = function(data) {
 
 function applyServerChains(chains) {
     cachedChains = chains;
-    refreshCalendarEvents(chains);
+    calendar?.refetchEvents();
+    monthCalendar?.refetchEvents();
+    updateEventStyles();
 }
 
 globalThis.handleUiChainsSaved = function(success, detail, data) {
@@ -550,11 +516,15 @@ async function loadChainsConfig() {
     });
 }
 
+function getStepType(step) {
+    return ['user', 'user_group', 'group', 'wait', 'chain', 'webhook'].find(type => step[type] != null);
+}
+
 function createStepElement(step = null) {
     const stepDiv = document.createElement('div');
     stepDiv.className = 'step-item';
     
-    const stepType = step ? Object.keys(step)[0] : 'user';
+    const stepType = step ? getStepType(step) : 'user';
     const stepValue = step ? step[stepType] : '';
     stepDiv.innerHTML = `
         <div class="step-controls">
@@ -584,6 +554,7 @@ function createStepElement(step = null) {
     const removeBtn = stepDiv.querySelector('.btn-remove-step');
     typeSelect.value = stepType;
     valueInput.value = stepValue;
+    mountCondition(stepDiv, step);
 
     let activeOptionIndex = -1;
 
@@ -741,7 +712,7 @@ function getSteps() {
         const type = item.querySelector('.step-type').value;
         const value = item.querySelector('.step-value').value.trim();
         if (value) {
-            steps.push({ [type]: value });
+            steps.push({ [type]: value, ...readStepMetadata(item) });
         }
     });
     return steps;
@@ -751,29 +722,13 @@ function formatStepsText(steps) {
     if (!steps || !Array.isArray(steps) || steps.length === 0) {
         return '';
     }
-    
-    const stepTexts = steps.map(step => {
-        const type = Object.keys(step)[0];
-        const value = step[type];
-        switch (type) {
-            case 'user':
-                return `user: ${value}`;
-            case 'user_group':
-                return `user_group: ${value}`;
-            case 'group':
-                return `group: ${value}`;
-            case 'wait':
-                return `wait: ${value}`;
-            case 'chain':
-                return `chain: ${value}`;
-            case 'webhook':
-                return `webhook: ${value}`;
-            default:
-                return `${type}: ${value}`;
-        }
-    });
-    
-    return stepTexts.join('<br>');
+
+    const label = document.createElement('span');
+    return steps.map(step => {
+        const type = getStepType(step);
+        label.textContent = `${type}: ${step[type]}${conditionText(step)}`;
+        return label.innerHTML;
+    }).join('<br>');
 }
 
 function findOverlappingChainsForChain(chains, candidateChain, excludeId = null) {
@@ -876,31 +831,12 @@ function calculateNewPriority(chain, overlappingChains) {
 }
 
 function countOverlappingEvents(start, end, excludeEventId = null) {
-    if (!calendar) {
-        return 0;
-    }
-    
-    const startDate = start instanceof Date ? start : new Date(start);
-    const endDate = end ? (end instanceof Date ? end : new Date(end)) : new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
-    
-    const allEvents = calendar.getEvents();
-    return allEvents.filter(evt => {
-        if (excludeEventId) {
-            const evtOriginalId = evt.extendedProps?.originalId || evt.id;
-            if (evtOriginalId === excludeEventId || evt.id === excludeEventId) {
-                return false;
-            }
-        }
-        if (evt.extendedProps?.isOccurrence) {
-            return false;
-        }
-        const evtStart = evt.start;
-        const evtEnd = evt.end || new Date(evtStart.getTime() + 24 * 60 * 60 * 1000);
-        const timeOverlap = startDate < evtEnd && endDate > evtStart;
-        if (!timeOverlap) {
-            return false;
-        }
-        return true;
+    // A dragged shift can extend beyond the events loaded for the visible week.
+    const rangeEnd = end || new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    return cachedChains.filter(chain => {
+        if (chain.id === excludeEventId) return false;
+        const original = new Date(chain.start);
+        return occurrenceOverlapsRange(original, shiftDuration(chain, original), null, start, rangeEnd);
     }).length;
 }
 
@@ -927,42 +863,6 @@ function showOverlapError() {
         }, 300);
     }, 4000);
 }
-
-function showError(message) {
-    const notification = document.createElement('div');
-    notification.className = 'overlap-notification';
-    notification.textContent = message;
-    
-    document.body.appendChild(notification);
-    
-    setTimeout(() => {
-        notification.classList.add('show');
-    }, 10);
-    
-    setTimeout(() => {
-        notification.classList.remove('show');
-        notification.classList.add('hide');
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
-        }, 300);
-    }, 4000);
-}
-
-function findFutureRepeatEvents(chains, start, excludeId = null) {
-    const startDate = new Date(start);
-    
-    return chains.filter(chain => {
-        if (excludeId && chain.id === excludeId) return false;
-        if (!chain.start) return false;
-        if (!chain.repeat) return false;
-        
-        const chainStart = new Date(chain.start);
-        return chainStart >= startDate;
-    });
-}
-
 
 function toggleRepeatUntilVisibility() {
     const repeatSelect = document.getElementById('chain-repeat');
@@ -1017,19 +917,6 @@ function getChainModalInputs() {
     };
 }
 
-function refreshCalendarEvents(chains) {
-    const expandedChains = prepareEventsForCalendar(chains);
-    if (calendar) {
-        calendar.removeAllEvents();
-        calendar.addEventSource(expandedChains);
-    }
-    if (monthCalendar) {
-        monthCalendar.removeAllEvents();
-        monthCalendar.addEventSource(expandedChains);
-    }
-    updateEventStyles();
-}
-
 async function handleEventTimeChange(info) {
     if (info.event.extendedProps?.isOccurrence) {
         info.revert();
@@ -1076,7 +963,7 @@ function stripTrailingWaitSteps(steps) {
     if (steps.length === 0) {
         return steps;
     }
-    const lastStepType = Object.keys(steps[steps.length - 1])[0];
+    const lastStepType = getStepType(steps[steps.length - 1]);
     if (lastStepType === 'wait') {
         return steps.slice(0, -1);
     }
@@ -1084,7 +971,7 @@ function stripTrailingWaitSteps(steps) {
 }
 
 function hasActionableSteps(steps) {
-    return steps.length > 0 && !steps.every(step => Object.keys(step)[0] === 'wait');
+    return steps.length > 0 && !steps.every(step => getStepType(step) === 'wait');
 }
 
 function validateRepeatEndBoundary(repeat, untilStr, start, end) {
@@ -1110,6 +997,11 @@ function validateChainInput() {
     const endStr = endInput.value.trim();
     const repeat = repeatSelect.value;
     const untilStr = untilInput.value.trim();
+    const invalidField = document.getElementById('steps-container').querySelector(':invalid');
+    if (invalidField) {
+        invalidField.reportValidity();
+        return null;
+    }
     let steps = stripTrailingWaitSteps(getSteps());
 
     if (!hasActionableSteps(steps)) {
@@ -1156,13 +1048,6 @@ async function saveChain() {
             if (overlapping.length >= 2) {
                 showOverlapError();
                 return;
-            }
-            if (repeat) {
-                const futureRepeatEvents = findFutureRepeatEvents(chains, start, shiftId);
-                if (futureRepeatEvents.length > 0) {
-                    showError("Cannot create REPEAT event: another REPEAT event exists in the future");
-                    return;
-                }
             }
             let savedShift;
             if (shiftId) {
@@ -1348,7 +1233,7 @@ function refreshChainModalDateTimes({previousTimezone, configTimezone, userTimez
     reformatDateTimeInput(document.getElementById('chain-until'), previousTimezone, configTimezone, userTimezone);
 }
 
-async function updateCalendarTimezone() {
+function updateCalendarTimezone() {
     const modal = document.getElementById('chains-modal');
     if (!modal?.classList.contains('visible') || !initialized || !calendar || !monthCalendar) {
         return;
@@ -1374,11 +1259,8 @@ async function updateCalendarTimezone() {
     calendar.destroy();
     monthCalendar.destroy();
 
-    const chains = await loadChains();
-    const expandedChains = prepareEventsForCalendar(chains);
-
-    const calendarOptions = buildMainCalendarOptions(expandedChains, firstDay, timezone);
-    const monthOptions = buildMonthCalendarOptions(expandedChains, firstDay, timezone);
+    const calendarOptions = buildMainCalendarOptions(firstDay, timezone);
+    const monthOptions = buildMonthCalendarOptions(firstDay, timezone);
     if (anchorDate) {
         calendarOptions.initialDate = anchorDate;
         monthOptions.initialDate = anchorDate;
@@ -1484,7 +1366,7 @@ function styleMountedEvent(el, event) {
     applyHarnessOverlapOffset(el.closest('.fc-timegrid-event-harness'));
 }
 
-function buildMainCalendarOptions(expandedChains, firstDay, timezone) {
+function buildMainCalendarOptions(firstDay, timezone) {
     return {
         initialView: 'timeGridWeek',
         headerToolbar: false,
@@ -1543,7 +1425,7 @@ function buildMainCalendarOptions(expandedChains, firstDay, timezone) {
             hour12: false
         },
         displayEventTime: false,
-        events: expandedChains,
+        events: calendarEvents,
 
         select: function(info) {
             if (!getSelectedChain()) {
@@ -1608,7 +1490,7 @@ function buildMainCalendarOptions(expandedChains, firstDay, timezone) {
     };
 }
 
-function buildMonthCalendarOptions(expandedChains, firstDay, timezone) {
+function buildMonthCalendarOptions(firstDay, timezone) {
     return {
         initialView: 'dayGridMonth',
         headerToolbar: {
@@ -1620,7 +1502,7 @@ function buildMonthCalendarOptions(expandedChains, firstDay, timezone) {
         height: 'auto',
         fixedWeekCount: false,
         showNonCurrentDates: false,
-        events: expandedChains,
+        events: calendarEvents,
 
         dateClick: function(info) {
             calendar.gotoDate(info.dateStr);
@@ -1711,12 +1593,11 @@ async function initializeCalendars() {
             eventOverlapObserver = null;
         }
 
-        const chains = await loadChains();
-        const expandedChains = prepareEventsForCalendar(chains);
-        
-        calendar = new FullCalendar.Calendar(calendarEl, buildMainCalendarOptions(expandedChains, firstDay, timezone));
+        cachedChains = await loadChains();
 
-        monthCalendar = new FullCalendar.Calendar(monthCalendarEl, buildMonthCalendarOptions(expandedChains, firstDay, timezone));
+        calendar = new FullCalendar.Calendar(calendarEl, buildMainCalendarOptions(firstDay, timezone));
+
+        monthCalendar = new FullCalendar.Calendar(monthCalendarEl, buildMonthCalendarOptions(firstDay, timezone));
 
         calendar.render();
         monthCalendar.render();
@@ -1790,6 +1671,7 @@ export const ChainsManager = {
             chainSelect.addEventListener('change', async (e) => {
                 const value = e.target.value;
                 setSelectedChain(value);
+                applyServerChains([]);
                 if (!value) {
                     showCalendarContainer(false);
                     return;
@@ -1802,14 +1684,14 @@ export const ChainsManager = {
                         if (monthCalendar) monthCalendar.updateSize();
                     }, 100);
                 } else {
-                    refreshCalendarEvents(await loadChains());
+                    applyServerChains(await loadChains());
                 }
             });
         }
         
-        onTimezoneChange(async (context) => {
+        onTimezoneChange((context) => {
             refreshChainModalDateTimes(context);
-            await updateCalendarTimezone();
+            updateCalendarTimezone();
         });
 
         globalThis.addEventListener('themechange', restyleMountedCalendarEvents);

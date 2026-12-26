@@ -20,10 +20,14 @@ from app.im.providers.none import NullApplicationConfig
 from impulse_slack.config import SlackApplicationConfig
 from app.im.application import Application
 from app.im.helpers import get_application
-from impulse_messenger_api import GroupProfile, InteractiveProvider, InteractionRequest, MessageRef, MessengerProvider, PLUGIN_API_VERSION, ProviderContext, ProviderDescriptor, ProviderIdentity, ProviderResponse, UserProfile
+from messenger_api import GroupProfile, InteractiveProvider, InteractionRequest, MessageRef, MessengerProvider, PLUGIN_API_VERSION, ProviderContext, ProviderDescriptor, ProviderIdentity, ProviderResponse, UserProfile
 from app.im.registry import ProviderRegistry, get_provider_registry
 from app.im.users import UserManager
 from app.incident.incidents import Incidents
+from app.inhibition.manager import InhibitionManager
+from app.queue.constants import QueueItemType
+from app.queue.handlers.status_update_handler import StatusUpdateHandler
+from app.queue.queue import AsyncQueue
 
 
 def interaction_request(payload):
@@ -107,7 +111,7 @@ def incident_for(provider_id):
         channel_id=-100123 if provider_id == 'telegram' else 'C1', ts='', status='firing',
         chain_enabled=True, is_frozen=False, frozen_by_inhibition=False, frozen_by_maintenance=False,
         frozen_until=None, can_manual_unfreeze=lambda: False, task_link='', assigned_user_id='',
-        payload={}, uniq_id='incident-1', dump=Mock(), release=Mock(),
+        payload={}, uniq_id='incident-1', dump=Mock(), release=Mock(), record_event=Mock(), chain_running=False,
     )
 
 
@@ -172,6 +176,43 @@ async def test_registry_facade_initialization_delivery_and_cleanup(provider_id, 
         assert all(response.closed for response in transport.responses)
     await app.close()
     assert transport.closed == (provider_id != 'none')
+
+
+@pytest.mark.asyncio
+async def test_deleted_message_does_not_interrupt_status_processing(runtime, sample_incident, mock_unified_config, caplog):
+    app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.provider.http = Mock(post=AsyncMock(return_value=Response({'ok': False, 'error': 'message_not_found'})))
+    sample_incident.ts = '123.456'
+    sample_incident.dump = Mock()
+    queue = AsyncQueue()
+    handler = StatusUpdateHandler(queue, app, Incidents([sample_incident]), AsyncMock())
+
+    with patch('app.incident.incident.get_config', return_value=mock_unified_config):
+        await handler.handle(sample_incident.uniq_id)
+
+    assert sample_incident.status == 'unknown'
+    assert [item.type for item in queue.items] == [QueueItemType.STATUS_CHECK, QueueItemType.UPDATE_STATUS]
+    app.provider.http.post.assert_awaited_once()
+    warning, = [record for record in caplog.records if record.levelname == 'WARNING']
+    assert warning.uniq_id == sample_incident.uniq_id
+    assert warning.channel_id == sample_incident.channel_id
+    assert 'HTTP 200' in warning.error
+
+
+@pytest.mark.asyncio
+async def test_update_timeout_does_not_interrupt_startup_reconciliation(runtime, sample_incident):
+    app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.provider.update_incident = AsyncMock(side_effect=TimeoutError)
+    sample_incident.parents = ['missing']
+    sample_incident.dump = Mock()
+    manager = InhibitionManager([], Incidents([sample_incident]), app, AsyncQueue())
+
+    await manager.reconcile_orphans()
+
+    app.provider.update_incident.assert_awaited_once()
+    assert not sample_incident.is_frozen
 
 
 @pytest.mark.asyncio
@@ -326,7 +367,7 @@ def test_registry_rejects_missing_duplicate_and_incompatible_providers():
 
 
 def test_contract_does_not_import_core_or_external_runtime():
-    import impulse_messenger_api as api
+    import messenger_api as api
 
     paths = tuple(Path(api.__file__).parent.rglob('*.py'))
     assert paths
@@ -341,7 +382,7 @@ def test_contract_does_not_import_core_or_external_runtime():
             else:
                 continue
             for module in modules:
-                assert module.split('.')[0] in sys.stdlib_module_names | {'pydantic', 'impulse_messenger_api'}, (path, module)
+                assert module.split('.')[0] in sys.stdlib_module_names | {'pydantic', 'messenger_api'}, (path, module)
 
 
 def test_external_provider_import_boundaries_and_core_selection():
@@ -531,7 +572,8 @@ async def test_telegram_freeze_menu_unfreezes_instead_of_opening_options(runtime
         def can_manual_unfreeze(self):
             return self.frozen_until is not None and self.frozen_until_source == 'time' and not self.parents
 
-        def unfreeze(self):
+        def unfreeze(self, user_id):
+            assert user_id == 123
             self.frozen_until = None
             self.frozen_until_source = None
             self.parents = []
@@ -541,7 +583,7 @@ async def test_telegram_freeze_menu_unfreezes_instead_of_opening_options(runtime
             return []
 
     incident = TimeFrozenIncident()
-    queue = Mock(delete_by_id_and_type=AsyncMock(), put_first=AsyncMock(), recreate=AsyncMock(), put=AsyncMock())
+    queue = Mock(delete_by_id_and_type=AsyncMock(), put_first=AsyncMock(), recreate=AsyncMock(), update=AsyncMock())
     payload = {'callback_query': {'id': 'ack-unfreeze', 'data': 'freeze_menu', 'from': {'id': 123},
                                  'message': {'message_id': 20, 'message_thread_id': 10, 'chat': {'id': -100123}}}}
     response = await app.buttons_handler(json_request(payload), Mock(get_by_ts=Mock(return_value=incident)), queue)
