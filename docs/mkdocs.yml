@@ -62,7 +62,6 @@ nav:
     - development/branching.md
     - development/ci-cd.md
     - development/rules.md
-    - development/release.md
 - IMPULSE SERVER:
   - installation.md
   - editions.md
