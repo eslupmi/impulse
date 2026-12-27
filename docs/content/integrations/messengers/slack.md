@@ -48,12 +48,18 @@
     - use "Bot User OAuth Token" as ENV `SLACK_BOT_USER_OAUTH_TOKEN`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
 2. In the **Basic Information** section:
     - in the **App Credentials** subsection:
-        - use "Verification Token" as ENV `SLACK_VERIFICATION_TOKEN`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
+        - use "Signing Secret" as ENV `SLACK_SIGNING_SECRET`[↰](../../envs.md) (used [here](../../installation.md#4-configure-impulse))
     - in the **Display Information** subsection you can set [our logo](https://github.com/eslupmi/site/blob/main/static/logo.png?raw=true) as **App icon**, then click **Save Changes**
 
 !!! info "Changing scopes"
 
     After you add scopes to an installed app, Slack asks to reinstall it: click **reinstall your app** in the banner at the top of the page.
+
+### Migrate from a verification token
+
+Copy the **Signing Secret** from your app's **Basic Information → App Credentials** into `SLACK_SIGNING_SECRET` on every IMPulse instance and restart them. Keep the **Bot User OAuth Token** and the Interactivity Request URL unchanged. Remove `SLACK_VERIFICATION_TOKEN` from the environment and verify that an incident button works.
+
+The deprecated verification token is no longer accepted. IMPulse requires a valid, recent [Slack signature](https://docs.slack.dev/authentication/verifying-requests-from-slack/) on incoming interactions.
 
 ## Configure channels
 

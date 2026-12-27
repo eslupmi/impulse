@@ -41,12 +41,17 @@ class Browser:
     def __init__(self, connection):
         self.connection = connection
         self.next_id = 0
+        self.freeze_requests = []
 
     def send(self, method, **params):
         self.next_id += 1
         self.connection.send(json.dumps({"id": self.next_id, "method": method, "params": params}))
         while True:
             reply = json.loads(self.connection.recv(timeout=10))
+            if reply.get("method") == "Network.requestWillBeSent":
+                request = reply["params"]["request"]
+                if request["url"].endswith("/freeze"):
+                    self.freeze_requests.append((request["url"], json.loads(request["postData"])))
             if reply.get("id") == self.next_id:
                 assert "error" not in reply, reply
                 return reply["result"]
@@ -95,6 +100,8 @@ def browser_workflow(browser, base, cookie, http, messenger):
              "expanded row")
     wait_for(lambda: browser.evaluate(f"document.querySelector('{ALERT_BUTTON}')?.disabled === false"), "alert actions")
 
+    # Still Monday, January 31 in the user's time zone.
+    browser.evaluate("luxon.Settings.now = () => Date.parse('2084-02-01T03:30:00Z')")
     browser.click(ALERT_BUTTON)
     assert browser.evaluate(f"document.activeElement.matches('{OPTIONS}') && document.activeElement.tagName === 'BUTTON'")
     browser.key("Tab", 9)
@@ -106,6 +113,8 @@ def browser_workflow(browser, base, cookie, http, messenger):
     browser.key("Enter", 13)
     wait_for(lambda: browser.evaluate(f"Boolean(document.querySelector('{ALERT_BUTTON}.active'))"),
              "keyboard activation of a freeze preset")
+    alert_url, body = browser.freeze_requests[-1]
+    assert alert_url.endswith("/alerts/a/freeze") and body == {"until": "2084-02-01T16:15:00.000Z"}
     browser.click(ALERT_BUTTON + ".active")
     wait_for(lambda: browser.evaluate(f"!document.querySelector('{ALERT_BUTTON}.active')"), "keyboard test cleanup")
 
@@ -139,9 +148,12 @@ def browser_workflow(browser, base, cookie, http, messenger):
              "whole incident action")
     browser.click(INCIDENT_BUTTON)
     wait_for(lambda: browser.evaluate(f"Boolean(document.querySelector('{OPTIONS}'))"), "whole incident preset menu")
-    browser.click(OPTIONS)
+    browser.click(OPTIONS + ":nth-of-type(3)")
     wait_for(lambda: browser.evaluate(f"document.querySelector('{INCIDENT_BUTTON}')?.title.startsWith('Frozen until')"),
              "whole incident freeze")
+    url, body = browser.freeze_requests[-1]
+    assert url.startswith(base + "/api/incidents/") and url == alert_url.split("/alerts/")[0] + "/freeze"
+    assert body == {"until": "2084-02-29T16:15:00.000Z"}
     browser.click(INCIDENT_BUTTON)
     wait_for(lambda: browser.evaluate(f"document.querySelector('{INCIDENT_BUTTON}')?.title === 'Freeze'"),
              "whole incident unfreeze")
@@ -172,7 +184,9 @@ def exercise(lab, chrome):
     for name in ("app", "community", "impulse_messenger_api", "static", "templates"):
         shutil.copytree(repo / name, lab / name, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copyfile(repo / "main.py", lab / "main.py")
-    (lab / "impulse.yml").write_text("""messenger:
+    (lab / "impulse.yml").write_text("""general:
+  workday_start: "08:15"
+messenger:
   type: none
 incident:
   notifications:
@@ -192,7 +206,7 @@ ui:
     sys.dont_write_bytecode = True
     os.environ.update(STORAGE_BACKEND="filesystem", DATA_PATH="./data", CONFIG_PATH="./",
                       DEV_EDITION="community", HTTP_PREFIX=PREFIX, AUTH_COOKIE_SECURE="false",
-                      DEV_CUSTOM_FREEZE_TIME="2m")
+                      DEV_CUSTOM_FREEZE_TIME="")
 
     from app.ui.authentication.models.auth_session import AuthSession
     from app.ui.authentication.models.auth_user import AuthUser
@@ -202,7 +216,8 @@ ui:
     now = datetime.now(UTC)
     user_id = "fixture-tester"
     token = "2" * 64
-    manager._configured_users[user_id] = AuthUser(id=user_id, username="tester", messenger="none")
+    manager._configured_users[user_id] = AuthUser(id=user_id, username="tester", messenger="none",
+                                                  timezone="America/Los_Angeles")
     manager.session_store.save_session(AuthSession(session_id=token, user_id=user_id, created_at=now,
                                                     expires_at=now + timedelta(hours=1)))
     profile = lab / "chrome"

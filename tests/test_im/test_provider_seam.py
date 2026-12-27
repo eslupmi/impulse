@@ -3,6 +3,8 @@
 import ast
 import asyncio
 import json
+import hmac
+import time
 from importlib import import_module
 import sys
 from urllib.parse import urlencode
@@ -30,8 +32,15 @@ from app.queue.handlers.status_update_handler import StatusUpdateHandler
 from app.queue.queue import AsyncQueue
 
 
+def signed_slack_request(body, *, secret='signing-key', offset=0):
+    timestamp = str(int(time.time()) + offset)
+    signature = hmac.digest(secret.encode(), b'v0:' + timestamp.encode() + b':' + body, 'sha256').hex()
+    headers = (('X-Slack-Request-Timestamp', timestamp), ('X-Slack-Signature', f'v0={signature}'))
+    return InteractionRequest('POST', headers, (), body)
+
+
 def interaction_request(payload):
-    return InteractionRequest('POST', (), (), urlencode({'payload': json.dumps(payload)}).encode())
+    return signed_slack_request(urlencode({'payload': json.dumps(payload)}).encode())
 
 
 def json_request(payload):
@@ -118,7 +127,7 @@ def incident_for(provider_id):
 @pytest.fixture
 def runtime(monkeypatch):
     monkeypatch.setenv('SLACK_BOT_USER_OAUTH_TOKEN', 'test-token')
-    monkeypatch.setenv('SLACK_VERIFICATION_TOKEN', 'verify')
+    monkeypatch.setenv('SLACK_SIGNING_SECRET', 'signing-key')
     monkeypatch.setenv('MATTERMOST_ACCESS_TOKEN', 'test-token')
     monkeypatch.setenv('TELEGRAM_BOT_TOKEN', 'test-token')
     config = SimpleNamespace(app=SimpleNamespace(task_management=None, general=SimpleNamespace(timezone='UTC')),
@@ -431,7 +440,7 @@ async def test_slack_callback_rejects_invalid_token_before_lookup(runtime):
     config = config_for('slack')
     app = get_application(config, {'default': {'id': 'C1'}}, 'default')
     incidents = Mock()
-    response = await app.buttons_handler(interaction_request({'token': 'wrong'}), incidents, Mock())
+    response = await app.buttons_handler(signed_slack_request(b'payload={}', secret='wrong-key'), incidents, Mock())
     assert response.status_code == 401
     incidents.get_by_ts.assert_not_called()
 
@@ -724,7 +733,7 @@ def test_builtin_registration_satisfies_public_contract(provider_id):
     assert descriptor.rate_limit is not None
     assert descriptor.rate_limit > 0
     assert isinstance(registration.factory(config_for(provider_id), {
-        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': 'token', 'TELEGRAM_BOT_TOKEN': 'token',
     }), InteractiveProvider)
     for name in REQUIRED_TEMPLATE_NAMES:
@@ -760,7 +769,7 @@ async def test_builtin_profiles_are_normalized_and_responses_closed(provider_id,
     config = config_for(provider_id, groups={'group': {'id': 'G1'}}) if provider_id in ('slack', 'mattermost') else config_for(provider_id)
     registration = get_provider_registry().resolve(provider_id)
     provider = registration.factory(config, {
-        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': 'token', 'TELEGRAM_BOT_TOKEN': 'token',
     })
     transport = Transport()
@@ -778,10 +787,12 @@ async def test_builtin_profiles_are_normalized_and_responses_closed(provider_id,
 @pytest.mark.parametrize('provider_id', ['slack', 'mattermost', 'telegram'])
 async def test_builtin_malformed_callbacks_return_provider_errors(provider_id):
     provider = get_provider_registry().resolve(provider_id).factory(config_for(provider_id), {
-        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': 'token', 'TELEGRAM_BOT_TOKEN': 'token',
     })
-    response = await provider.parse_interaction(InteractionRequest('POST', (), (), b'{malformed'))
+    body = b'{malformed'
+    req = signed_slack_request(body) if provider_id == 'slack' else InteractionRequest('POST', (), (), body)
+    response = await provider.parse_interaction(req)
     assert isinstance(response, ProviderResponse)
     assert response.status_code == 400
 

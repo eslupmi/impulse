@@ -1,5 +1,5 @@
-import {getBaseUrl} from "./utils.js";
-import {getIsAuthenticated, onAuthChange} from "./auth.js";
+import {getBaseUrl, parseWeekStart} from "./utils.js";
+import {getCurrentUser, getIsAuthenticated, onAuthChange} from "./auth.js";
 
 const PIN_ICON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.598 4.00156L7.74802 0.151562C7.64646 0.05 7.51365 0 7.38083 0C7.24802 0 7.11521 0.05 7.01365 0.151562L4.49646 2.67031C4.30583 2.64844 4.11365 2.63906 3.92146 2.63906C2.77771 2.63906 1.63396 3.01563 0.694896 3.76875C0.63803 3.81441 0.591421 3.87154 0.558105 3.93641C0.524789 4.00129 0.505513 4.07245 0.501533 4.14527C0.497553 4.21809 0.508958 4.29093 0.535005 4.35905C0.561053 4.42717 0.601158 4.48904 0.652709 4.54063L3.49177 7.37969L0.126146 10.7422C0.0849036 10.7832 0.05945 10.8374 0.0542713 10.8953L0.0011464 11.4766C-0.0129161 11.6234 0.104271 11.7484 0.249584 11.7484C0.257396 11.7484 0.265209 11.7484 0.273021 11.7469L0.854271 11.6938C0.912084 11.6891 0.966771 11.6625 1.0074 11.6219L4.37302 8.25625L7.21208 11.0953C7.31365 11.1969 7.44646 11.2469 7.57927 11.2469C7.73083 11.2469 7.88083 11.1813 7.98396 11.0531C8.86365 9.95469 9.22927 8.57969 9.08083 7.25L11.598 4.73281C11.7996 4.53281 11.7996 4.20469 11.598 4.00156ZM8.28396 6.45781L7.90115 6.84062L7.96052 7.37813C8.05363 8.20948 7.88774 9.0493 7.48552 9.78281L1.96833 4.2625C2.1699 4.15156 2.37927 4.05781 2.59802 3.98281C3.02302 3.83594 3.46833 3.7625 3.92146 3.7625C4.07146 3.7625 4.22302 3.77031 4.37302 3.7875L4.91052 3.84688L5.29333 3.46406L7.3824 1.375L10.3746 4.36719L8.28396 6.45781Z" fill="currentColor"/></svg>`;
 
@@ -14,10 +14,30 @@ const FREEZE_OPTIONS = [
 ];
 
 let featureFlags = {};
+let freezeConfig;
 let activeFreezePopup = null;
 
 function initActionButtons(uiConfig) {
     featureFlags = uiConfig.features || {};
+    freezeConfig = uiConfig.freeze;
+}
+
+function freezeUntil(option) {
+    const {workday_start, week_start, timezone, custom_seconds} = freezeConfig;
+    if (custom_seconds != null) {
+        return new Date(Date.now() + custom_seconds * 1000).toISOString();
+    }
+    const now = luxon.DateTime.now().setZone(getCurrentUser()?.timezone || timezone);
+    const [hour, minute] = workday_start.split(":").map(Number);
+    const durations = {
+        tomorrow: {days: 1},
+        next_monday: {days: (parseWeekStart(week_start) - now.weekday + 7) % 7 || 7},
+        month: {months: 1},
+        "6months": {months: 6},
+    };
+    const target = now.plus(durations[option]).set({hour, minute, second: 0, millisecond: 0});
+    // Like Python's zoneinfo, use the first occurrence when clocks move back.
+    return target.getPossibleOffsets()[0].toUTC().toISO();
 }
 
 function closeFreezePopup({restoreFocus = false} = {}) {
@@ -129,10 +149,10 @@ function configureFreezeButton(freezeBtn, {isFrozen, canManualUnfreeze, frozenUn
         freezeBtn.setAttribute("aria-expanded", "false");
         freezeBtn.addEventListener("click", (e) => {
             e.stopPropagation();
-            showFreezePopup(freezeBtn, async (option) => {
+            showFreezePopup(freezeBtn, async (until) => {
                 freezeBtn.disabled = true;
                 try {
-                    const response = await postAction("/freeze", {uniq_id: uniqId, freeze_option: option});
+                    const response = await postAction(`/api/incidents/${encodeURIComponent(uniqId)}/freeze`, {until});
                     if (response.ok) {
                         freezeBtn.classList.add("active");
                     } else {
@@ -269,7 +289,7 @@ function showFreezePopup(anchor, selectOption) {
         item.addEventListener("click", (event) => {
             event.stopPropagation();
             closeFreezePopup();
-            void selectOption(opt.value);
+            void selectOption(freezeUntil(opt.value));
         });
         popup.appendChild(item);
     });
@@ -351,7 +371,7 @@ function createAlertFreezeButton({uniqId, fingerprint, frozenUntil, canFreeze}) 
         btn.setAttribute("aria-expanded", "false");
         btn.addEventListener("click", (event) => {
             event.stopPropagation();
-            showFreezePopup(btn, (option) => submit("freeze", {freeze_option: option}));
+            showFreezePopup(btn, (until) => submit("freeze", {until}));
         });
     }
 

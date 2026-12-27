@@ -1,6 +1,7 @@
 from app.config.config import get_config
 from app.config.environment import get_environment_config
 from app.config.validation import UIColumn
+from app.time import unix_sleep_to_timedelta
 
 _HIDDEN_INCIDENT_COLUMNS = {'_uniq_id': 'Unique ID', '_status': 'Status'}
 
@@ -21,11 +22,19 @@ def get_all_ui_config():
     """
     config = get_config()
     env_config = get_environment_config()
+    general = config.app.general
+    custom_freeze = env_config.dev_custom_freeze_time
     return {
         'table_config': _get_incident_table_config(),
         'sorting': _get_incident_table_sorting(),
         'colors': _get_incident_table_colors(),
         'filters': _get_incident_table_filters(),
+        'freeze': {
+            'workday_start': general.workday_start,
+            'week_start': general.week_start,
+            'timezone': general.timezone,
+            'custom_seconds': unix_sleep_to_timedelta(custom_freeze).total_seconds() if custom_freeze else None,
+        },
         'features': {
             'task_management': bool(config.app.task_management and env_config.task_management_enabled),
         },

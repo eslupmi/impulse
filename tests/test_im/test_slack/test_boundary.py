@@ -1,7 +1,5 @@
 """Focused Phase 2 contract and HTTP regression evidence (all messenger APIs mocked)."""
 
-import hashlib
-import hmac
 import json
 from pathlib import Path
 import subprocess
@@ -23,13 +21,12 @@ from messenger_api import Interaction, InteractionAction, InteractionRequest
 from impulse_slack import SlackProvider
 from impulse_slack.config import SlackApplicationConfig
 from app.routes import create_router
-from tests.test_im.test_provider_seam import Transport, config_for, incident_for, runtime  # noqa: F401
+from tests.test_im.test_provider_seam import Transport, config_for, incident_for, runtime, signed_slack_request  # noqa: F401
 from tests.test_im.test_slack.test_slack_application import make_provider
 
 
 def callback(**updates):
     return {
-        'token': 'verify',
         'message_ts': '123.456',
         'channel': {'id': 'C1'},
         'user': {'id': 'U1'},
@@ -39,17 +36,18 @@ def callback(**updates):
     }
 
 
-def request(payload, headers=()):
-    return InteractionRequest('POST', headers, (), urlencode({'payload': json.dumps(payload)}).encode())
+def request(payload, headers=None):
+    body = urlencode({'payload': json.dumps(payload)}).encode()
+    return signed_slack_request(body) if headers is None else InteractionRequest('POST', headers, (), body)
 
 
-@pytest.mark.parametrize('missing', ['SLACK_BOT_USER_OAUTH_TOKEN', 'SLACK_VERIFICATION_TOKEN'])
+@pytest.mark.parametrize('missing', ['SLACK_BOT_USER_OAUTH_TOKEN', 'SLACK_SIGNING_SECRET'])
 def test_missing_secrets_are_named_without_values(missing):
     with pytest.raises(ValueError) as error:
         make_provider(**{missing: ''})
     assert missing in str(error.value)
     assert 'test-token' not in str(error.value)
-    assert 'verify' not in str(error.value)
+    assert 'signing-key' not in str(error.value)
 
 
 def test_registered_config_preserves_channels_users_groups_and_common_validation():
@@ -101,7 +99,7 @@ async def test_callback_becomes_immutable_ordered_commands(actions, expected):
         (b'payload=not-json', 400),
         (b'payload=[]', 400),
         (b'{}', 400),
-        (urlencode({'payload': json.dumps(callback(token='wrong'))}).encode(), 401),
+        (urlencode({'payload': json.dumps(callback())}).encode(), 401),
         (
             urlencode(
                 {
@@ -121,7 +119,8 @@ async def test_callback_becomes_immutable_ordered_commands(actions, expected):
 async def test_invalid_callbacks_fail_before_business_lookup(body, status, runtime):
     app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
     incidents = Mock()
-    response = await app.buttons_handler(InteractionRequest('POST', (), (), body), incidents, Mock())
+    req = signed_slack_request(body, secret='wrong-key' if status == 401 else 'signing-key')
+    response = await app.buttons_handler(req, incidents, Mock())
     assert response.status_code == status
     incidents.get_by_ts.assert_not_called()
 
@@ -132,12 +131,7 @@ async def test_invalid_callbacks_fail_before_business_lookup(body, status, runti
 )
 async def test_signed_callback_verifies_exact_body_and_freshness(offset, tamper, valid):
     provider = make_provider(SLACK_SIGNING_SECRET='signing-key')
-    req = request(callback(token='wrong'))
-    timestamp = str(int(time.time()) + offset)
-    signature = (
-        'v0=' + hmac.new(b'signing-key', b'v0:' + timestamp.encode() + b':' + req.body, hashlib.sha256).hexdigest()
-    )
-    req = replace(req, headers=(('X-Slack-Request-Timestamp', timestamp), ('X-Slack-Signature', signature)))
+    req = signed_slack_request(request(callback()).body, offset=offset)
     if tamper:
         req = replace(req, body=req.body + b' ')
     result = await provider.parse_interaction(req)
@@ -148,11 +142,13 @@ async def test_signed_callback_verifies_exact_body_and_freshness(offset, tamper,
 
 @pytest.mark.asyncio
 async def test_signing_secret_disallows_unsigned_token_fallback():
-    result = await make_provider(SLACK_SIGNING_SECRET='key').parse_interaction(request(callback()))
+    result = await make_provider(SLACK_VERIFICATION_TOKEN='verify').parse_interaction(request(callback(token='verify'), ()))
     assert result.status_code == 401
 
 
-def test_http_route_passes_raw_bytes_to_provider_and_returns_ack(runtime):
+def test_http_route_requires_signatures_and_preserves_raw_body(runtime, monkeypatch):
+    secret = 'fixture-signing-secret'
+    monkeypatch.setenv('SLACK_SIGNING_SECRET', secret)
     messenger = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
     app = FastAPI()
     app.state.messenger = messenger
@@ -160,15 +156,22 @@ def test_http_route_passes_raw_bytes_to_provider_and_returns_ack(runtime):
     app.state.queue = Mock()
     app.state.route = Mock()
     app.include_router(create_router(''))
+    body = request(callback()).body
+    content_type = {'Content-Type': 'application/x-www-form-urlencoded'}
+
+    def signed_headers(raw_body):
+        return {**content_type, **dict(signed_slack_request(raw_body, secret=secret).headers)}
+
     with TestClient(app) as client:
-        result = client.post(
-            '/app', content=request(callback()).body, headers={'Content-Type': 'application/x-www-form-urlencoded'}
-        )
+        assert client.post('/app', content=body, headers=content_type).status_code == 401
+        app.state.incidents.get_by_ts.assert_not_called()
+
+        result = client.post('/app', content=body, headers=signed_headers(body))
         assert result.status_code == 200
         assert result.json() == {'text': 'original'}
-        result = client.post(
-            '/app', content=b'payload=broken', headers={'Content-Type': 'application/x-www-form-urlencoded'}
-        )
+
+        malformed = b'payload=broken'
+        result = client.post('/app', content=malformed, headers=signed_headers(malformed))
         assert result.status_code == 400
     app.state.incidents.get_by_ts.assert_called_once_with(ts='123.456', channel_id='C1')
 
