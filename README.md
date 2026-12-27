@@ -12,7 +12,8 @@ Documentation here: https://impulse.bot/docs
 
 ## Features
 
-- **Snoozed incidents:** [freeze](https://impulse.bot/docs/stable/concepts/incident/#freeze) incidents to handle them later
+- **ChatOps:** handle incidents in [Slack, Mattermost, Telegram or Pachca](https://impulse.bot/docs/stable/concepts/messengers/)
+- **Snoozed incidents:** [freeze](https://impulse.bot/docs/stable/concepts/freeze/) whole incidents or single alerts to handle them later
 - **Inhibition rules:** [suppress](https://impulse.bot/docs/stable/concepts/inhibition/#inhibition) child incidents when a parent incident is active
 - **No chaos:** incidents have a [lifecycle](https://impulse.bot/docs/stable/concepts/incident/#lifecycle) that automatically prevents duplicate incidents and reduces noise
 - **Maintenance:** mute incidents during [maintenance](https://impulse.bot/docs/stable/concepts/maintenance)
@@ -23,6 +24,7 @@ Documentation here: https://impulse.bot/docs
 - **High availability:** run multiple IMPulse instances for [reliability](https://impulse.bot/docs/stable/concepts/ha/)
 - **S3 storage:** store incident data in [S3](https://impulse.bot/docs/stable/concepts/storage/#s3)
 - **Minimal UI:** simple by design, customizable where it matters
+- **⭐ Conditional escalation chains:** run a step only for incidents that match its [condition](https://impulse.bot/docs/stable/config_file/#stepif)
 
 ## Quick start
 

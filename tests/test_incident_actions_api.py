@@ -35,6 +35,7 @@ def actions(sample_incident):
     )
     queue = Mock(
         delete_by_id=AsyncMock(),
+        update=AsyncMock(),
         put=AsyncMock(),
         delete_by_id_and_type=AsyncMock(),
         put_first=AsyncMock(),

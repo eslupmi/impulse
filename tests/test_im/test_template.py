@@ -145,6 +145,45 @@ class TestThreadTemplates:
         assert 'NotFound' in text
         assert '<@A1>' in text
 
+    @pytest.mark.parametrize('messenger,expected', [
+        ('slack', ':loudspeaker: group <!subteam^S1>'),
+        ('mattermost', ':bell: group @devops'),
+        ('pachca', '🔔 group @devops'),
+    ])
+    def test_chain_step_group_mentions_without_config_key(self, messenger, expected):
+        group = SimpleNamespace(exists=True, id='S1', name='devops')
+
+        text = JinjaTemplate(template.chain_step_group[messenger]).form_notification(
+            step={'name': 'group', 'value': 'ops_key'},
+            incident={},
+            users={},
+            user_groups={},
+            groups={'ops_key': group},
+            webhooks={},
+        )
+        assert text == expected
+
+    @pytest.mark.parametrize('messenger,key,admin', [
+        ('slack', '*ops_key*', '<@A1>'),
+        ('mattermost', '**ops_key**', '@admin'),
+        ('pachca', '**ops_key**', '@admin'),
+    ])
+    def test_chain_step_group_not_found_keeps_config_key(self, messenger, key, admin):
+        group = SimpleNamespace(exists=False, id='S1', name=None)
+        admin_user = SimpleNamespace(id='A1', username='admin', roles=['admin'])
+
+        text = JinjaTemplate(template.chain_step_group[messenger]).form_notification(
+            step={'name': 'group', 'value': 'ops_key'},
+            incident={},
+            users={'admin': admin_user},
+            user_groups={},
+            groups={'ops_key': group},
+            webhooks={},
+        )
+        assert key in text
+        assert 'NotFound' in text
+        assert admin in text
+
     def test_chain_context_matches_declared_vars(self):
         class Incident:
             def serialize(self):

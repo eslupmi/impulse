@@ -134,12 +134,6 @@ class EnvironmentConfig(BaseModel):
         description="Path to Google service account file"
     )
     
-    # CORS configuration
-    cors_allowed_origins: list[str] = Field(
-        default_factory=lambda: os.getenv('CORS_ALLOWED_ORIGINS', 'https://localhost:5000').split(','),
-        description="Comma-separated list of allowed CORS origins"
-    )
-    
     # Logging
     log_level: str = Field(
         default_factory=lambda: os.getenv('LOG_LEVEL', 'INFO'),
@@ -199,12 +193,6 @@ class EnvironmentConfig(BaseModel):
         if v <= 0:
             raise ValueError("Configuration values must be positive integers")
         return v
-    
-    @field_validator('cors_allowed_origins')
-    @classmethod
-    def validate_cors_origins(cls, v):
-        """Clean up CORS origins by removing whitespace"""
-        return [origin.strip() for origin in v if origin.strip()]
     
     @field_validator('log_level')
     @classmethod

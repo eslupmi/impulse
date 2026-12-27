@@ -41,7 +41,6 @@ def mock_get_config_globally():
         env_config.provider_max_events = 100
         env_config.provider_days_to_sync = 7
         env_config.provider_service_account_file = "test_service_account.json"
-        env_config.cors_allowed_origins = ["*"]
         env_config.http_prefix = ""
         # Enable Jira for tests
         env_config.jira_base_url = "https://test.atlassian.net"
@@ -162,7 +161,6 @@ def mock_environment_config():
     env_config.provider_max_events = 100
     env_config.provider_days_to_sync = 7
     env_config.provider_service_account_file = "test_service_account.json"
-    env_config.cors_allowed_origins = ["*"]
     env_config.http_prefix = ""
     # Enable Jira for tests
     env_config.jira_base_url = "https://test.atlassian.net"

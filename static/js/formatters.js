@@ -243,12 +243,20 @@ function createHeaderBlock(headerData) {
     const headerDiv = document.createElement('div');
     headerDiv.className = 'alert-header';
 
-    // Status badge
+    // Status badge, with the alert freeze button right next to it
+    const statusGroup = document.createElement('div');
+    statusGroup.className = 'alert-status-group';
     if (headerData.status) {
         const statusBadge = document.createElement('span');
         statusBadge.className = `status-badge ${headerData.status.toLowerCase()}`;
         statusBadge.textContent = headerData.status;
-        headerDiv.appendChild(statusBadge);
+        statusGroup.appendChild(statusBadge);
+    }
+    if (headerData.freezeButton) {
+        statusGroup.appendChild(headerData.freezeButton);
+    }
+    if (statusGroup.hasChildNodes()) {
+        headerDiv.appendChild(statusGroup);
     }
 
     // Time info
@@ -287,10 +295,6 @@ function createHeaderBlock(headerData) {
         linkSpan.className = 'generator-link';
         linkSpan.innerHTML = LINK_ICON;
         headerDiv.appendChild(linkSpan);
-    }
-
-    if (headerData.freezeButton) {
-        headerDiv.appendChild(headerData.freezeButton);
     }
 
     return headerDiv;

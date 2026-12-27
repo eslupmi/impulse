@@ -64,6 +64,7 @@ def maintenance_setup():
     queue.delete_by_type = AsyncMock()
     queue.delete_by_id = AsyncMock()
     queue.put = AsyncMock()
+    queue.update = AsyncMock()
     queue.put_first = AsyncMock()
     queue.recreate = AsyncMock()
     manager = MaintenanceManager(store, incidents, application, queue, now=lambda: TEST_NOW)
