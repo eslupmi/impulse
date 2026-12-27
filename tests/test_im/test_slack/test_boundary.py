@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from app.config.validation import ImpulseConfig
 from app.im.application import Application
 from app.im.helpers import get_application
-from impulse_messenger_api import Interaction, InteractionAction, InteractionRequest
+from messenger_api import Interaction, InteractionAction, InteractionRequest
 from impulse_slack import SlackProvider
 from impulse_slack.config import SlackApplicationConfig
 from app.routes import create_router

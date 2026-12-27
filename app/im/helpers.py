@@ -10,7 +10,7 @@ from app.im.registry import get_provider_registry
 from app.integrations.jira_client import JiraClient
 from app.integrations.jira_integration import JiraIntegration
 from app.logging import logger
-from impulse_messenger_api import BaseApplicationConfig
+from messenger_api import BaseApplicationConfig
 
 
 def create_task_management_integration(

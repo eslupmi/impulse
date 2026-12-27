@@ -8,17 +8,17 @@ Incident messages have the following structure:
     
 === "Slack"
 
-    <p align="center"><img src="../../media/impulse_slack_message_structure.excalidraw.svg" alt="" width="600"/></p>
+    <p align="center"><img src="../../media/slack_message_structure.svg" alt="" width="600"/></p>
 
 === "Mattermost"
 
-    <p align="center"><img src="../../media/impulse_slack_message_structure.excalidraw.svg" alt="" width="600"/></p>
+    <p align="center"><img src="../../media/slack_message_structure.svg" alt="" width="600"/></p>
 
 === "Telegram"
 
-    <p align="center"><img src="../../media/impulse_telegram_message_structure.excalidraw.svg" alt="" width="600"/></p>
+    <p align="center"><img src="../../media/telegram_message_structure.svg" alt="" width="600"/></p>
 
-Templates for **status icons**, **header** and **body** are [here](https://github.com/DiTsi/impulse/tree/develop/templates). See [details](templates.md).
+Templates for **status icons**, **header** and **body** are [here](https://github.com/eslupmi/impulse-messengers/tree/develop/packages) (`resources/` of every messenger package). See [details](templates.md).
 
 ### Buttons
 
@@ -36,25 +36,17 @@ By default, the button works as **Take It**. In this case it:
 - stops the escalation chain
 - assigns (or reassigns) the incident to the user who clicked the button
 
-The button turns into **Resolved** only when the incident is already associated with someone and is in the **resolved** status. In this case it:
+The button turns into **Release** only when the incident is already associated with someone and is in the **resolved** status. In this case it:
 
 - unassigns the incident
 - resets the escalation [chain](../config_file.md/#messengerchains)
 
 #### Freeze
-This is a time selector for choosing until when the incident will be [**frozen**](incident.md#frozen). The day and time for unfreezing are determined based on the [general.week_start](../config_file.md#generalweek_start) and [general.workday_start](../config_file.md#generalworkday_start) parameters. Timezone is set for each user [if available](messengers.md), otherwise it uses [general.timezone](../config_file.md#generaltimezone).
+Puts the incident on hold until the selected time and assigns it to the person who clicked the button. While the incident is [**frozen**](#frozen), the button shows the unfreeze time; click it again to unfreeze the incident.
 
-Freeze behaviour (if not [**frozen**](#frozen)):
+The day and time for unfreezing are determined based on the [general.week_start](../config_file.md#generalweek_start) and [general.workday_start](../config_file.md#generalworkday_start) parameters. Timezone is set for each user [if available](messengers.md), otherwise it uses [general.timezone](../config_file.md#generaltimezone).
 
-- assigns the incident to the person who clicked the button (like [Take It](#take-it-release))
-- stops activity on the incident (escalation chain, status updates)
-- prevents creation of new incidents with the same identifier (like [silence](https://prometheus.io/docs/alerting/latest/alertmanager/#silences))
-- displays the unfreeze datetime on the button instead of "Freeze"
-
-Unfreeze behaviour (if [**frozen**](#frozen) with button):
-
-- sets the actual incident status
-- resumes activity on the incident (escalation chain, status updates)
+See [Freeze](freeze.md#incident-freeze) for how a frozen incident behaves.
 
 #### Task
 
@@ -78,13 +70,13 @@ Incidents can also be temporarily **frozen**. This is a pseudo-status that hides
 
 ### **firing** and **resolved**
 
-<img src="../../media/slack_firing.excalidraw.svg" alt="" width="400"/> <img src="../../media/slack_resolved.excalidraw.svg" alt="" width="400"/>
+<img src="../../media/slack_firing.svg" alt="" width="400"/> <img src="../../media/slack_resolved.svg" alt="" width="400"/>
 
 Incident status changes to **firing** and **resolved** based on Alertmanager's alert statuses received by IMPulse.
 
 ### **unknown**
 
-<p align="center"><img src="../../media/slack_unknown.excalidraw.svg" alt="" width="400"/></p>
+<p align="center"><img src="../../media/slack_unknown.svg" alt="" width="400"/></p>
 
 IMPulse introduces an additional status called **unknown** to indicate that the current status of the incident may be outdated.
 
@@ -103,7 +95,7 @@ When an incident becomes **unknown** , IMPulse sends a warning message to `messe
 
 ### **closed**
 
-<p align="center"><img src="../../media/slack_closed.excalidraw.svg" alt="" width="400"/></p>
+<p align="center"><img src="../../media/slack_closed.svg" alt="" width="400"/></p>
 
 The **closed** status means the incident is **closed** and retained only for history and statistics. The retention period for a **closed** incident file is configured via `incident.timeouts.closed`[↰](../config_file.md#incidenttimeoutsclosed). You can see **closed** incidents in the UI by clicking the [archive button](ui.md#footer).
 
@@ -113,15 +105,11 @@ There are two ways an Incident can be closed:
 
 ### **frozen**
 
-<p align="center"><img src="../../media/slack_frozen.excalidraw.svg" alt="" width="400"/></p>
+<p align="center"><img src="../../media/slack_frozen.svg" alt="" width="400"/></p>
 
-The **frozen** state is a **pseudo-status** that temporarily pauses incident handling and suppresses status update. When an incident is **frozen**, its actual status (**firing**, **resolved**, **unknown**, or **closed**) is hidden but preserved underneath. Also, while the incident is **frozen**, no new incident with the same identifier will be created.
+The **frozen** state is a **pseudo-status** that temporarily pauses incident handling and hides the actual status. An incident can be frozen with the [Freeze](#freeze) button, by [inhibition](inhibition.md) or by [maintenance](maintenance.md).
 
-An incident can be **frozen** three ways:
-
-- by clicking the [Freeze](#freeze) button and selecting a duration
-- by [inhibition](inhibition.md), if the incident becomes a child
-- by [maintenance](maintenance.md)
+See [Freeze](freeze.md) for details and for freezing single alerts.
 
 ## Lifecycle
 
@@ -129,14 +117,4 @@ IMPulse creates an Incident with the **firing** status and tracks it until the i
 
 Here is a visualization of the full incident lifecycle:
 
-![None](../media/incident_behavior.excalidraw.svg)
-
-Or individually by status:
-
-![None](../media/incident_firing.excalidraw.svg)
-
-![None](../media/incident_unknown.excalidraw.svg)
-
-![None](../media/incident_resolved.excalidraw.svg)
-
-![None](../media/incident_closed.excalidraw.svg)
+![None](../media/incident_lifecycle.svg)

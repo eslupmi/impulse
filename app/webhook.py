@@ -36,9 +36,9 @@ class Webhook:
         timeout = ClientTimeout(total=30.0)
         async with create_client_session(timeout=timeout) as temp_session:
             retry_client = RetryClient(client_session=temp_session, retry_options=retry_options)
-            return await self._make_request(retry_client, rendered_data, rendered_json, auth)
+            return await self._make_request(retry_client, rendered_data, rendered_json, auth, incident)
 
-    async def _make_request(self, session, rendered_data, rendered_json, auth):
+    async def _make_request(self, session, rendered_data, rendered_json, auth, incident):
         try:
             timeout = aiohttp.ClientTimeout(total=5.0)
             request_params = {
@@ -62,6 +62,12 @@ class Webhook:
             logger.debug(f'Sending webhook to {self._url}')
             
             async with session.post(**request_params) as response:
+                if 400 <= response.status < 500:
+                    logger.warning('Webhook rejected by receiver', extra={
+                        'uniq_id': incident.uniq_id if incident else None,
+                        'response': response.status,
+                        'response_reason': response.reason,
+                    })
                 return 'ok', response.status
                 
         except TimeoutError:

@@ -66,13 +66,13 @@ Below are all the configuration options supported by IMPulse.
 
 #### incident.notifications.freeze
 
-- **description:** notifications about incidents [frozen](concepts/incident.md#frozen) via the Freeze button
+- **description:** notifications about incidents [frozen](concepts/freeze.md#incident-freeze) via the Freeze button
 - **type:** bool
 - **default value:** False
 
 #### incident.notifications.unfreeze
 
-- **description:** notifications when a Freeze timeout expires and the incident is no longer [frozen](concepts/incident.md#frozen)
+- **description:** notifications when a Freeze timeout expires and the incident is no longer [frozen](concepts/freeze.md#incident-freeze)
 - **type:** bool
 - **default value:** True
 
@@ -218,6 +218,13 @@ Below are all the configuration options supported by IMPulse.
             incidents_default: {id: -1003748296152}
         ```
 
+    === "Pachca"
+        ```yaml
+        messenger:
+          channels:
+            incidents_default: {id: 334}
+        ```
+
 ### messenger.chains
 
 - **description:** escalation chains (policies) - notification sequences for incident escalation. Referenced in the [route](#route) section to determine which escalation chains apply to which incidents.
@@ -242,6 +249,9 @@ Below are all the configuration options supported by IMPulse.
 
         `wait`, which delays the execution of the next notification. Its format is similar to the [sleep](https://www.gnu.org/software/coreutils/manual/html_node/sleep-invocation.html) utility format, but it does not support floats or combined expressions like `1m 3s`. Valid units: `s` (seconds), `m` (minutes), `h` (hours), `d` (days).
 
+        Any step can have a [condition](#stepif) in the `if` key: the step runs only for incidents whose labels match it.
+        {: edition="enterprise" }
+
 - **examples:**
 
     ```yaml
@@ -262,6 +272,51 @@ Below are all the configuration options supported by IMPulse.
 
 - **description:** a basic escalation chain. It starts executing when an incident is created.
 - **type:** list
+- **details:**
+
+    !!! enterprise ""
+        **&lt;step&gt;.if**
+        {: #stepif }
+
+        - **description:** condition for running the step. The step runs only when the incident labels match the condition, otherwise it is skipped
+        - **type:** string
+        - **allowed values:** one [route matcher](#routematchers) with a double-quoted value. Use `=` or `!=` for equality or inequality and `=~` or `!~` for a regular expression match or its negation.
+
+        This syntax applies to Enterprise builds with route matcher support in chain steps. When upgrading, replace `==` with `=` and use double quotes around values. For example, `severity =~ "^(critical|disaster)$"` matches either of those two severities.
+
+        The matcher checks the common labels of the incident (`commonLabels` of the alert payload). A missing label has the value `""`, so `team != "db"` matches an incident without the `team` label.
+
+        The `if` key takes a single string. Lists, `and` and `or` are unsupported. To combine conditions, put a matcher on a `chain` step and more matchers on the steps of the nested escalation chain. The condition on the `chain` step applies to the whole nested chain.
+
+        Conditions are checked when the escalation chain of the incident starts.
+
+        The `if` key works in the steps of every escalation chain type: simple escalation chains, `steps` of [schedule](#schedule-chains) escalation chains, `default_steps` and event descriptions of [cloud](#cloud-chains) escalation chains, and [UI](#ui-chains) escalation chains (the condition icon in the value field of a step).
+
+        An invalid condition, including an invalid regular expression, is a configuration error. In a calendar event, it stops the cloud escalation chain from notifying anyone until the event is fixed.
+
+        The Community edition does not check conditions. It runs every step with the `if` key as if it had no condition, including `wait` and `chain` steps, and logs a warning. The conditions stay saved and work again in the Enterprise edition. Before switching from Enterprise to Community, review such escalation chains: the steps that were skipped by their conditions will run, so more people may be notified.
+
+        ```yaml
+        # Call Dmitry for critical incidents. Skip the CTO for the internal team.
+        messenger:
+          chains:
+            devops:
+              - user: Dmitry
+              - if: severity != "critical"
+                wait: 10m
+              - if: severity = "critical"
+                wait: 3m
+              - if: severity = "critical"
+                webhook: Dmitry_call
+              - user: Dmitry_s_boss
+              - if: severity = "critical"
+                chain: management
+            management:
+              - wait: 15m
+              - if: team !~ "^internal$"
+                user: CTO
+        ```
+
 - **examples:**
 
     ```yaml
@@ -522,6 +577,9 @@ Below are all the configuration options supported by IMPulse.
 
         UI escalation chains older than [incident.timeouts.closed](#incidenttimeoutsclosed) are deleted.
 
+        To add a [condition](#stepif) to a step, hover over the step in the editor and click the icon at the right edge of its value field. The icon of a step with a condition is blue and always visible, hover over it to see the condition. To remove the condition, clear its text.
+        {: edition="enterprise" }
+
 ##### &lt;chain&gt;.type *
 
 - **description:** escalation chain type
@@ -539,13 +597,13 @@ Below are all the configuration options supported by IMPulse.
 
 ### messenger.groups
 
-- **available in:** `mattermost`, `slack` only
+- **available in:** `mattermost`, `slack`, `pachca` only
 - **description:** Messenger groups
 - **type:** dict
 - **details:**
     
     !!! note ""
-        Instructions how to get groups `id`: [Slack](integrations/messengers/slack.md#get-group-id), [Mattermost](integrations/messengers/mattermost.md#get-group-id)
+        Instructions how to get groups `id`: [Slack](integrations/messengers/slack.md#get-group-id), [Mattermost](integrations/messengers/mattermost.md#get-group-id), [Pachca](integrations/messengers/pachca.md#get-group-id)
 
 - **examples:**
 
@@ -563,9 +621,16 @@ Below are all the configuration options supported by IMPulse.
             devops_group: {id: ic8pft3ac7rjrd9eopxp4kc7qy}
         ```
 
+    === "Pachca"
+        ```yaml
+        messenger:
+          groups:
+            devops_group: {id: 9111}
+        ```
+
 ### messenger.impulse_address *
 
-- **available in:** `mattermost`, `telegram` only
+- **available in:** `mattermost`, `telegram`, `pachca` only
 - **description:** IMPulse address for button callbacks. Telegram supported only HTTPS. Include `HTTP_PREFIX`[↰](envs.md) if set.
 - **type:** string
 
@@ -573,12 +638,12 @@ Below are all the configuration options supported by IMPulse.
 
 - **description:** users declaration. Defines users used in escalation [chains](#messengerchains) for direct notifications.
 - **type:** dict
-- **structure:** each user entry requires an `id`: a non-empty string for Slack/Mattermost or an integer for Telegram. Boolean IDs are invalid. Telegram also accepts numeric strings.
+- **structure:** each user entry requires an `id`: a non-empty string for Slack/Mattermost, an integer for Telegram or a positive integer for Pachca. Boolean IDs are invalid. Telegram also accepts numeric strings.
 - **profile data:** the user key is the local alias. Display names and platform usernames are fetched from the messenger; configured `name` and `username` fields are ignored.
 - **details:**
     
     !!! note ""
-        Instructions how to find users `id`: [Slack](./integrations/messengers/slack.md#get-user-id), [Mattermost](./integrations/messengers/mattermost.md#get-user-id), [Telegram](./integrations/messengers/telegram.md#get-user-id)
+        Instructions how to find users `id`: [Slack](./integrations/messengers/slack.md#get-user-id), [Mattermost](./integrations/messengers/mattermost.md#get-user-id), [Telegram](./integrations/messengers/telegram.md#get-user-id), [Pachca](./integrations/messengers/pachca.md#get-user-id)
 
 - **examples:**
 
@@ -601,6 +666,13 @@ Below are all the configuration options supported by IMPulse.
         messenger:
           users:
             Dmitry: {id: 482913726}
+        ```
+
+    === "Pachca"
+        ```yaml
+        messenger:
+          users:
+            Dmitry: {id: 12}
         ```
 
 ### messenger.user_groups
@@ -634,7 +706,7 @@ Below are all the configuration options supported by IMPulse.
     !!! note ""
         IMPulse uses [jinja2 templates](https://pypi.org/project/Jinja2/) to set messages format. And you can modify it.
 
-        Incident message contains three parts ([picture](concepts/incident.md#messages-structure)). Default template files for theese parts is [here](https://github.com/DiTsi/impulse/tree/develop/templates). You can copy the default templates, modify them, and specify custom paths.
+        Incident message contains three parts ([picture](concepts/incident.md#messages-structure)). Default template files for theese parts is [here](https://github.com/eslupmi/impulse/tree/develop/templates). You can copy the default templates, modify them, and specify custom paths.
 
         Messages posted into the incident thread use separate templates that are not configured here (see [thread messages](concepts/templates.md#thread-messages)).
 
@@ -683,6 +755,7 @@ Below are all the configuration options supported by IMPulse.
     - `slack` - Slack messenger
     - `mattermost` - Mattermost messenger
     - `telegram` - Telegram messenger
+    - `pachca` - Pachca messenger
     - `none` - disable messenger integration
 
 ## route *
@@ -884,7 +957,7 @@ Below are all the configuration options supported by IMPulse.
 
 ### ui.colors
 
-- **description:** allows you to color the border of a specific cell in a column based on its value.
+- **description:** allows you to color the border of a specific cell in a column based on its value. Use `#RRGGBBAA` for a semi-transparent border.
 - **type:** dict
 - **examples:**
 
@@ -895,6 +968,7 @@ Below are all the configuration options supported by IMPulse.
           critical: "#FF0000" # set red border for column severity="critical"
           warning: "#FFA500" # set orange border for column severity="warning"
           info: "#00FFFF" # set cyan border for column severity="info"
+          low: "#FF000066" # set semi-transparent red border for column severity="low"
         team: # column name
           devops: "#00FFFF" # set cyan border for column team="info"
     ```

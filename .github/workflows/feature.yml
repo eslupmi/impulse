@@ -16,4 +16,4 @@ permissions:
 jobs:
   build-and-push-image:
     if: github.repository == 'eslupmi/impulse'
-    uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.0
+    uses: eslupmi/ci-templates/.github/workflows/_build-and-push-image.yml@v1.4

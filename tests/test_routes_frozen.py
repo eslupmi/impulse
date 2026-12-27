@@ -38,12 +38,18 @@ async def _post(app, path, body):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('source', ['inhibition', 'time'])
-@pytest.mark.parametrize('user_id', ['U123', ''])
-async def test_assign_rejects_frozen_incident(sample_incident, source, user_id):
+@pytest.mark.parametrize('path, body', [
+    ('/assign', {'user_id': 'U123'}),
+    ('/assign', {'user_id': ''}),
+    ('/api/incidents/{uniq_id}/assign', {'user_id': 'U123'}),
+    ('/api/incidents/{uniq_id}/unassign', {}),
+])
+async def test_assign_rejects_frozen_incident(sample_incident, source, path, body):
     _freeze(sample_incident, source)
     app, messenger = _app(sample_incident)
 
-    response = await _post(app, '/assign', {'uniq_id': sample_incident.uniq_id, 'user_id': user_id})
+    uniq_id = sample_incident.uniq_id
+    response = await _post(app, path.format(uniq_id=uniq_id), {'uniq_id': uniq_id, **body})
 
     assert response.status_code == 409
     assert response.json() == {'detail': 'Incident is frozen'}
@@ -53,11 +59,13 @@ async def test_assign_rejects_frozen_incident(sample_incident, source, user_id):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('source', ['inhibition', 'time'])
-async def test_task_rejects_frozen_incident(sample_incident, source):
+@pytest.mark.parametrize('path', ['/task', '/api/incidents/{uniq_id}/task'])
+async def test_task_rejects_frozen_incident(sample_incident, source, path):
     _freeze(sample_incident, source)
     app, messenger = _app(sample_incident)
 
-    response = await _post(app, '/task', {'uniq_id': sample_incident.uniq_id})
+    uniq_id = sample_incident.uniq_id
+    response = await _post(app, path.format(uniq_id=uniq_id), {'uniq_id': uniq_id})
 
     assert response.status_code == 409
     assert response.json() == {'detail': 'Incident is frozen'}

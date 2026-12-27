@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from app.im.interactions import apply_interaction
-from impulse_messenger_api import (
+from messenger_api import (
     Interaction, InteractionAction, InteractionCommand, MessageRef, ProviderDescriptor, ProviderResponse,
 )
 
