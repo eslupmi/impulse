@@ -23,7 +23,7 @@ def test_startup_warns_about_deprecated_cors_setting(monkeypatch, caplog):
 
 class TestPrimaryServerInitializationLogging:
     @pytest.mark.asyncio
-    async def test_logs_initialization_error(self):
+    async def test_logs_exception_with_traceback(self):
         fastapi_app = FastAPI()
         file_lock = Mock()
         file_lock.acquire_lock.return_value = True
@@ -35,8 +35,8 @@ class TestPrimaryServerInitializationLogging:
             success = await _initialize_primary_server(fastapi_app, file_lock)
 
         assert success is False
-        mock_logger.error.assert_called_once_with(
+        mock_logger.exception.assert_called_once_with(
             'Primary server initialization failed', extra={'error': 'boom'},
         )
-        mock_logger.exception.assert_not_called()
+        mock_logger.error.assert_not_called()
         file_lock.release_lock.assert_awaited_once()
