@@ -4,7 +4,6 @@ Unit tests for InhibitionManager class.
 Tests the inhibition management logic including processing incidents,
 handling resolved/closed incidents, and maintaining parent/child relationships.
 """
-from datetime import datetime, timezone
 from unittest.mock import Mock, AsyncMock, patch
 
 import pytest
@@ -308,8 +307,9 @@ class TestInhibitionManager:
         mock_application.update_incident_message.assert_awaited_once_with(target)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize('drop_rules', [False, True])
     async def test_handle_resolved_restores_when_no_freeze_sources_remain(
-        self, inhibition_manager, mock_incidents, mock_application
+        self, inhibition_manager, empty_inhibition_manager, mock_incidents, mock_application, drop_rules,
     ):
         """When inhibition was the last freeze source, release restores normal scheduling."""
         source = self._create_mock_incident("source-1", "critical", "api", childs=["target-1"])
@@ -322,6 +322,9 @@ class TestInhibitionManager:
         mock_incidents.uniq_ids = {"source-1": source, "target-1": target}
         inhibition_manager.sources[0].add("source-1")
         inhibition_manager.targets[0].add("target-1")
+
+        if drop_rules:
+            inhibition_manager.replace_rules(empty_inhibition_manager)
 
         with patch("app.inhibition.manager.remove_freeze_source", new_callable=AsyncMock) as remove_source:
             await inhibition_manager.handle_resolved(source)
@@ -482,7 +485,9 @@ class TestInhibitionManager:
         mock_incidents.active_map = {"uuid-new-inc": "new-inc"}
         mock_incidents.uniq_ids = {"new-inc": incident}
         
-        inhibition_manager.reload_rules([new_rule])
+        prepared = InhibitionManager([new_rule], mock_incidents, inhibition_manager.application, inhibition_manager.queue)
+        prepared.restore_from_incidents()
+        inhibition_manager.replace_rules(prepared)
         
         # Old state should be cleared
         assert "old-source" not in inhibition_manager.sources.get(0, set())

@@ -1,3 +1,4 @@
+import asyncio
 import re
 from unittest.mock import AsyncMock, Mock
 
@@ -27,12 +28,17 @@ def test_ui_can_be_enabled_and_disabled_by_reload(tmp_path, monkeypatch, http_pr
     monkeypatch.setattr(config_module, "get_config", get_config)
     monkeypatch.setattr(config_module, "load_unified_config", load_config)
     monkeypatch.setattr(routes, "get_config", get_config)
-    cleanup = AsyncMock()
-    create = AsyncMock()
-    monkeypatch.setattr(lifespan, "_cleanup_application_objects", cleanup)
-    monkeypatch.setattr(lifespan, "create_main_objects", create)
-
+    monkeypatch.setattr(lifespan, "load_unified_config", load_config)
+    monkeypatch.setattr(lifespan, "get_config", get_config)
     app = FastAPI()
+    app.state.reload_lock = asyncio.Lock()
+    app.state.auth_manager = Mock()
+    app.state.incidents = Mock(active_map={})
+    app.state.queue_manager = Mock()
+    app.state.inhibition_manager = Mock()
+    _, app.state.messenger = lifespan._build_runtime(get_config())
+    from app.im.users import UserManager
+    app.state.messenger.users = UserManager()
     app.state.queue = AsyncMock()
     app.state.maintenance_manager = Mock(active_windows_payload=Mock(return_value=[]))
     app.include_router(create_router(http_prefix, fastapi_app=app))
@@ -44,8 +50,7 @@ def test_ui_can_be_enabled_and_disabled_by_reload(tmp_path, monkeypatch, http_pr
 
         config_path.write_text(base_config + ui_config)
         assert client.post(f"{http_prefix}/-/reload").status_code == 200
-        cleanup.assert_awaited_once_with(app, reload=True)
-        create.assert_awaited_once_with(app, reload=True)
+        app.state.queue_manager.reload_runtime.assert_called_once()
         response = client.get(f"{http_prefix}/")
         assert response.status_code == 200
         assert '<title>IMPulse</title>' in response.text

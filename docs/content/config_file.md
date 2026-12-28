@@ -16,7 +16,7 @@
 
 IMPulse uses a single configuration file `impulse.yml`. You can customize its location using the `CONFIG_PATH`[↰](envs.md) environment variable.
 
-The configuration can be [reloaded](concepts/check.md) while IMPulse is running without requiring a restart.
+You can [reload](concepts/check.md) these settings while IMPulse is running, except for `messenger.type`. Set server and callback URLs in the [environment](envs.md).
     
 !!! info "Required fields"
 
@@ -179,12 +179,6 @@ Below are all the configuration options supported by IMPulse.
 
 - **description:** messenger configuration
 - **type:** dict
-
-### messenger.address *
-
-- **available in:** `mattermost` only
-- **description:** your messenger server address
-- **type:** string
 
 ### messenger.admin_users *
 
@@ -628,18 +622,12 @@ Below are all the configuration options supported by IMPulse.
             devops_group: {id: 9111}
         ```
 
-### messenger.impulse_address *
-
-- **available in:** `mattermost`, `telegram`, `pachca` only
-- **description:** IMPulse address for button callbacks. Telegram supported only HTTPS. Include `HTTP_PREFIX`[↰](envs.md) if set.
-- **type:** string
-
 ### messenger.users *
 
 - **description:** users declaration. Defines users used in escalation [chains](#messengerchains) for direct notifications.
 - **type:** dict
 - **structure:** each user entry requires an `id`: a non-empty string for Slack/Mattermost, an integer for Telegram or a positive integer for Pachca. Boolean IDs are invalid. Telegram also accepts numeric strings.
-- **profile data:** the user key is the local alias. Display names and platform usernames are fetched from the messenger; configured `name` and `username` fields are ignored.
+- **profile data:** the user key is the local alias. Use one alias per ID. Display names and platform usernames are fetched from the messenger; configured `name` and `username` fields are ignored.
 - **details:**
     
     !!! note ""
@@ -678,7 +666,7 @@ Below are all the configuration options supported by IMPulse.
 ### messenger.user_groups
 
 - **description:** groups of users for bulk notification. Used in escalation [chains](#messengerchains).
-- **type:** list
+- **type:** dict
 - **examples:**
 
     ```yaml
@@ -687,10 +675,10 @@ Below are all the configuration options supported by IMPulse.
         developers: {users: ["Dmitry", "Alexander"]}
     ```
 
-### messenger.team *
+### messenger.team
 
 - **available in:** `mattermost` only
-- **description:** team name
+- **description:** optional team URL name for maintenance owner links. The link opens the owner’s conversation at `/messages/@username` without sending a message. Without a team or a known username, IMPulse displays the name without a link. Post links use `/_redirect/pl/<post_id>` and work without this setting.
 - **type:** string
 
 ### messenger.template_files
@@ -749,7 +737,7 @@ Below are all the configuration options supported by IMPulse.
 
 ### messenger.type *
 
-- **description:** messenger type
+- **description:** messenger type. Restart to switch providers. Reload rejects changes to this field.
 - **type:** string
 - **allowed values:**
     - `slack` - Slack messenger

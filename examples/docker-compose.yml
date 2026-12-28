@@ -4,7 +4,8 @@ services:
     environment:
       CONFIG_PATH: "/config"
       DATA_PATH: "/data"
-      # CORS_ALLOWED_ORIGINS: <impulse_domains>
+      # MESSENGER_ADDRESS: https://chat.example.org  # Mattermost
+      # IMPULSE_ADDRESS: https://alerts.example.org  # Mattermost, Telegram, Pachca
 
       SLACK_BOT_USER_OAUTH_TOKEN: <slack_bot_user_oauth_token>
       SLACK_SIGNING_SECRET: <slack_signing_secret>

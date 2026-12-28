@@ -91,7 +91,6 @@ class TestMainApplication:
         """Mock all application dependencies."""
         with patch('app.lifespan.get_config') as mock_get_config, \
                 patch('app.lifespan.generate_route') as mock_generate_route, \
-                patch('app.lifespan.ChannelManager') as mock_channel_manager, \
                 patch('app.lifespan.get_application') as mock_get_application, \
                 patch('app.lifespan.generate_webhooks') as mock_generate_webhooks, \
                 patch('app.lifespan.Incidents.create_or_load') as mock_incidents, \
@@ -157,7 +156,7 @@ class TestMainApplication:
             # Setup mock channel manager
             mock_cm_instance = Mock()
             mock_cm_instance.initialize.return_value = {'C123456789': Mock()}
-            mock_channel_manager.return_value = mock_cm_instance
+            mock_config.channel_manager = mock_cm_instance
 
             # Setup mock messenger
             mock_messenger = Mock()
@@ -308,15 +307,19 @@ class TestMainApplication:
     async def test_reload_preserves_session_cleanup_task(self, mock_app_dependencies, edition_events):
         from fastapi import FastAPI
 
-        from app.lifespan import _cleanup_application_objects, create_main_objects
+        from app.lifespan import reload_config
 
         app = FastAPI()
         app.state.auth_manager = mock_app_dependencies['auth_manager']
         async with main.lifespan(app):
             cleanup_task = app.state.session_cleanup_task
             await asyncio.sleep(0)
-            await _cleanup_application_objects(app, reload=True)
-            await create_main_objects(app, reload=True)
+            config = mock_app_dependencies['config']
+            config.app.messenger.users = {}
+            app.state.messenger.groups = {}
+            with patch('app.lifespan.load_unified_config', return_value=config), patch('app.lifespan.publish_config'):
+                assert await reload_config(app) == 200
+            app.state.messenger.close.assert_not_awaited()
             assert edition_events == [('enter', False)]
             assert app.state.session_cleanup_task is cleanup_task
             assert not cleanup_task.done()
@@ -456,25 +459,31 @@ class TestMainApplication:
         started = asyncio.Event()
         manager = mock_app_dependencies['queue_manager']
         manager.start_processing.side_effect = started.set
+        candidate = mock_app_dependencies['config']
+        candidate.app.messenger.users = {}
         app = FastAPI()
         app.state.auth_manager = mock_app_dependencies['auth_manager']
-        async with main.lifespan(app):
-            assert app.state.is_standby
-            assert app.state.session_cleanup_task is None
-            mock_app_dependencies['session_cleanup'].assert_not_called()
-            await asyncio.wait_for(started.wait(), timeout=1)
-            assert not app.state.is_standby
-            lock.wait_for_unlock.assert_awaited_once()
-            lock.acquire_lock.assert_called_once()
-            lock.check_owned.assert_not_called()
-            assert manager.check_owned is None
-            manager.start_processing.assert_called_once()
-            cleanup_task = app.state.session_cleanup_task
-            assert not cleanup_task.done()
-            await asyncio.sleep(0)
-            mock_app_dependencies['session_cleanup'].assert_awaited_once_with(
-                app.state.auth_manager.session_store,
-            )
+        with patch('app.lifespan.load_unified_config', return_value=candidate) as load, \
+                patch('app.lifespan.publish_config') as publish:
+            async with main.lifespan(app):
+                assert app.state.is_standby
+                assert app.state.session_cleanup_task is None
+                mock_app_dependencies['session_cleanup'].assert_not_called()
+                await asyncio.wait_for(started.wait(), timeout=1)
+                assert not app.state.is_standby
+                lock.wait_for_unlock.assert_awaited_once()
+                lock.acquire_lock.assert_called_once()
+                lock.check_owned.assert_not_called()
+                assert manager.check_owned is None
+                manager.start_processing.assert_called_once()
+                cleanup_task = app.state.session_cleanup_task
+                assert not cleanup_task.done()
+                await asyncio.sleep(0)
+                mock_app_dependencies['session_cleanup'].assert_awaited_once_with(
+                    app.state.auth_manager.session_store,
+                )
+        load.assert_called_once_with(exit_on_error=False)
+        publish.assert_called_once_with(candidate)
         lock.release_lock.assert_awaited_once()
         assert cleanup_task.cancelled()
         assert edition_events == [('enter', True), ('exit', False)]

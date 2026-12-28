@@ -4,7 +4,6 @@ Unit tests for app.im.chain.schedule_chain module.
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import pytest
 
 from messenger_api.schema import ScheduleEntry, ScheduleMatcherExpression, SimpleChainStep
 from app.im.chain.schedule_chain import ScheduleChain
@@ -235,13 +234,10 @@ class TestScheduleChainShiftTime:
         result = chain._within_shift_time(start_time, duration, now)
         assert result is False
 
-    def test_get_duration(self):
-        """Test getting duration from string."""
-        result = ScheduleChain._get_duration("8h")
-        assert result == "8h"
-
-        result = ScheduleChain._get_duration(None)
-        assert result is None
+    def test_day_only_matcher_has_no_time_window(self):
+        matcher = ScheduleMatcherExpression(start_day_expr="dow", start_day_values=["Mon"])
+        assert matcher.start_time is None
+        assert matcher.duration is None
 
 
 class TestScheduleChainMatchConditions:

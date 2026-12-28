@@ -1,11 +1,13 @@
 import asyncio
+from collections.abc import Mapping
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from fastapi.responses import Response
-from jinja2 import TemplateError
+from jinja2 import Template, TemplateError
 
 from app.config.config import get_config
 from app.config.environment import get_environment_config
@@ -15,6 +17,7 @@ from app.im.chain.chain_factory import ChainFactory
 from app.im.groups import Group
 from app.im.interactions import apply_interaction, stop_chain
 from app.im.messenger_init import messenger_init_step_async, messenger_init_step_sync
+from app.im.registry import TEAM_LINKS, get_provider_registry
 from app.im.template import (
     assignment_template_context,
     chain_step_group,
@@ -28,7 +31,7 @@ from app.im.template import (
     incident_notifications_unfreeze,
     status_update_template_context,
 )
-from app.im.user_groups import generate_user_groups
+from app.im.user_groups import UserGroup
 from app.im.user_store import UserUpdateScheduler, get_user_store
 from app.im.users import ProfileUser, UserManager
 from app.incident.freeze import FreezeSource
@@ -65,11 +68,13 @@ log_button_pressed = 'Button pressed'
 
 
 class Application:
+    jira: JiraIntegration | None = None
     task_management_integration: JiraIntegration | None = None
 
     def __init__(self, app_config: BaseApplicationConfig, channels, default_channel, webhooks=None,
                  *, provider: MessengerProvider):
         self.provider = provider
+        self.provider_secrets: Mapping[str, str]
         self.http: RateLimitedClient | None = None
         self.type = app_config.type
         self.url = provider.url.rstrip('/')
@@ -88,18 +93,15 @@ class Application:
 
         self.channels = channels
         self.default_channel_id = self.channels[default_channel]['id']
-        self.users: UserManager | None = None
-        self.user_groups = None
+        self.users = UserManager()
+        self.user_groups = {name: UserGroup(name, group.users) for name, group in app_config.user_groups.items()}
         self.groups: dict = {}
-        self.admin_users = None
-        self.webhooks: dict = {}
-
-        self._users_config = app_config.users
-        self._user_groups_config = app_config.user_groups
-        self._groups_config = app_config.groups
-        self._admin_users_config = app_config.admin_users
+        self.webhooks = webhooks or {}
+        self._users_config = app_config.users if provider.descriptor.messaging_enabled else {}
+        self._names_by_id = {str(info.id): name for name, info in self._users_config.items()}
 
         self._async_tasks: set = set()
+        self._group_task: asyncio.Task | None = None
         
         self._user_scheduler: UserUpdateScheduler | None = None
 
@@ -117,19 +119,19 @@ class Application:
         return Response(result.body, status_code=result.status_code, media_type=result.media_type)
 
     async def close(self):
+        self.stop_sync()
         if self.http:
             await self.http.close()
+        if self.jira:
+            await self.jira.jira_client.close()
 
     def configure_scheduler(self, scheduler: UserUpdateScheduler) -> None:
         self._user_scheduler = scheduler
-
-    def create_group(self, config_name, group_details):
-        return Group(
-            config_name=config_name,
-            name=group_details.get('name'),
-            id_=group_details.get('id'),
-            exists=group_details.get('exists', False)
-        )
+        if self.provider.descriptor.messaging_enabled:
+            scheduler.schedule_missing(self._names_by_id)
+        for chain in self.chains.values():
+            if hasattr(chain, 'start_sync'):
+                chain.start_sync()
 
     async def create_incident_message(self, incident, body, header, status_icons):
         message = self._presentation(incident, body, header, status_icons)
@@ -206,7 +208,9 @@ class Application:
             file_path = self.templates.get(file_key) if self.templates else None
             if file_path:
                 with open(file_path) as source:
-                    return self.notification_template(source.read())
+                    text = source.read()
+                    Template(text)  # Reject malformed local overrides before publication.
+                    return self.notification_template(text)
             try:
                 source = Path('templates', f'{self.type}_{file_key}.j2').read_text(encoding='utf-8')
             except FileNotFoundError:
@@ -219,15 +223,8 @@ class Application:
 
         return body_template, header_template, status_icons_template
 
-    async def get_all_groups(self):
-        return {group.id: group.name for group in await self.provider.fetch_groups()}
-
     def get_config_name_by_user_id(self, user_id: int | str) -> str | None:
-        str_user_id = str(user_id)
-        for config_name, user_info in self._users_config.items():
-            if str(user_info.id) == str_user_id:
-                return config_name
-        return None
+        return self._names_by_id.get(str(user_id))
 
     def get_notification_destinations(self):
         if not self.provider.descriptor.messaging_enabled:
@@ -285,9 +282,6 @@ class Application:
     async def initialize_async(self):
         if not self.provider.descriptor.messaging_enabled:
             self.public_url = ''
-            self.users = UserManager()
-            self.user_groups = {}
-            self.groups = {}
             return
         redact_url = getattr(self.provider, 'redact_url', redact_messenger_url)
         logger.info(
@@ -297,15 +291,14 @@ class Application:
 
         self.http = self._init_http_client()
         self.public_url = await self._init_public_url()
-        self.users = await self._init_users()
-        self.user_groups = self._init_user_groups()
-        self.groups = await self._init_groups()
+        self.users, stored = self._init_users()
+        self.groups = await self._generate_groups(self.provider)
         if self.groups:
             logger.debug(f'Initialized {len(self.groups)} groups: {", ".join(self.groups.keys())}')
-        self.admin_users = self._init_admin_users()
 
         await self.provider.activate()
         logger.info('Messenger initialized', extra={'messenger': self.type})
+        return stored
 
     @messenger_init_step_sync('http_client')
     def _init_http_client(self) -> RateLimitedClient:
@@ -321,32 +314,60 @@ class Application:
         url = identity.public_url
         return url.rstrip("/") if url else url
 
-    @messenger_init_step_async('users')
-    async def _init_users(self):
-        return await self._generate_users(self._users_config)
-
-    @messenger_init_step_sync('user_groups')
-    def _init_user_groups(self):
-        return generate_user_groups(self._user_groups_config, self.users)
-
-    @messenger_init_step_async('groups')
-    async def _init_groups(self):
-        return await self._generate_groups(self._groups_config)
+    @messenger_init_step_sync('users')
+    def _init_users(self):
+        users = UserManager()
+        stored = get_user_store().get_all_users_by_type(self.type)
+        for user_id, data in stored.items():
+            users.add_user(user_id, self.create_user(user_id, dict(data, id=user_id, exists=True)))
+        return users.rebind(self._users_config, self._app_config.admin_users, self.create_user), stored
 
     def _apply_admin_role(self, user, config_name):
-        user.roles = ['admin'] if config_name in self._admin_users_config else []
+        user.roles = ['admin'] if config_name in self._app_config.admin_users else []
 
-    @messenger_init_step_sync('admin_users')
-    def _init_admin_users(self):
-        admins = []
-        for admin in self._admin_users_config:
-            user = self.users.get(admin)
-            if user is None:
-                logger.warning('Admin user not found', extra={'user': admin})
+    @property
+    def admin_users(self):
+        return [self.users.get(name) for name in self._app_config.admin_users]
+
+    def reuse_runtime(self, previous):
+        """Bind new declarations to the live connection without activating callbacks again."""
+        self.http = previous.http
+        self.public_url = previous.public_url
+        self._async_tasks = previous._async_tasks
+        self.provider = previous.provider
+        if not self.provider.descriptor.messaging_enabled:
+            return
+        self.users = previous.users.rebind(self._users_config, self._app_config.admin_users, self.create_user)
+        known = {group.id: group.name for group in previous.groups.values() if group.exists}
+        self.groups = self._bind_groups(known)
+
+    def start_sync(self, previous, groups_provider):
+        previous.stop_sync(self)
+        self.configure_scheduler(previous._user_scheduler)
+        if self.groups:
+            self._group_task = asyncio.create_task(self.refresh_groups(groups_provider))
+            self.track_async_task(self._group_task)
+
+    def stop_sync(self, successor=None):
+        if self._group_task:
+            self._group_task.cancel()
+        for name, chain in self.chains.items():
+            if not hasattr(chain, 'cleanup'):
                 continue
-            self._apply_admin_role(user, admin)
-            admins.append(user)
-        return admins
+            replacement = successor.chains.get(name) if successor else None
+            if replacement and getattr(replacement, 'calendar_id', None) == chain.calendar_id:
+                chain.reconfigure(replacement)
+                successor.chains[name] = chain
+            else:
+                chain.cleanup()
+
+    async def refresh_groups(self, provider):
+        try:
+            address = self._app_config.impulse_address
+            await provider.initialize(ProviderContext(self.http, f'{address}/app' if address else None))
+            self.groups = await self._generate_groups(provider)
+        except Exception as error:  # noqa: BLE001
+            logger.warning("Failed to refresh groups", extra={'error_type': type(error).__name__})
 
     async def notify(self, incident, step):
         if not self.provider.descriptor.messaging_enabled:
@@ -506,45 +527,19 @@ class Application:
             return f"@{username}"
         return "(empty)"
 
-    async def _generate_groups(self, groups_dict: dict):
-        if not groups_dict:
+    async def _generate_groups(self, provider):
+        if not self._app_config.groups:
             return {}
-        all_groups = await self.get_all_groups()
+        known = {group.id: group.name for group in self.groups.values() if group.exists}
+        known.update({group.id: group.name for group in await provider.fetch_groups() if group.exists})
+        return self._bind_groups(known)
+
+    def _bind_groups(self, known):
         groups = {}
-        for name, info in groups_dict.items():
+        for name, info in self._app_config.groups.items():
             group_id = info['id'] if isinstance(info, dict) else info.id
-            group_name = all_groups.get(group_id)
-            if group_name is None:
-                logger.warning('Group not found in messenger', extra={'group': name})
-            groups[name] = self.create_group(name, {'id': group_id, 'name': group_name, 'exists': group_name is not None})
+            groups[name] = Group(name, known.get(group_id), group_id, group_id in known)
         return groups
-
-    async def _generate_users(self, users_dict: dict):
-        logger.info('Creating users')
-        user_store = get_user_store()
-        messenger_type = self.type
-
-        user_manager = UserManager()
-        stored = self._load_stored_users(user_store, messenger_type)
-
-        for name, user_info in users_dict.items():
-            user_id = str(user_info.id)
-            if user_id in stored:
-                user = self.create_user(name, stored[user_id])
-                self._apply_admin_role(user, name)
-                user_manager.add_user(user_id, user, config_name=name)
-                continue
-
-            user_details = await self.get_user_details(user_info.id)
-            if not user_details['exists']:
-                logger.warning('User not found in messenger', extra={'user': name})
-            else:
-                user_store.save(user_id, messenger_type, user_details)
-            user = self.create_user(name, user_details)
-            self._apply_admin_role(user, name)
-            user_manager.add_user(user_id, user, config_name=name)
-
-        return user_manager
 
     def _get_user_timezone_str(self, user_id: str | None = None) -> str:
         if user_id and self.users:
@@ -555,16 +550,23 @@ class Application:
 
     @staticmethod
     def get_incident_link(provider_id, channel_id, thread_id, public_url, team=None):
-        from app.im.registry import get_provider_registry
         try:
             registration = get_provider_registry().resolve(provider_id)
         except ValueError:
             return None
         if registration.incident_url:
+            if provider_id in TEAM_LINKS:
+                team = TEAM_LINKS[provider_id]['post_team']
             return registration.incident_url(MessageRef(channel_id, thread_id), ProviderIdentity(public_url, team))
         return None
 
     def get_user_profile_url(self, user_id: str, user: ProfileUser) -> str | None:
+        if self.type in TEAM_LINKS:
+            if not self.team or not user.username:
+                return None
+            return TEAM_LINKS[self.type]['user_url'].format(
+                base=self.public_url, team=quote(self.team.lower(), safe=''), username=quote(user.username, safe=''),
+            )
         profile = UserProfile(id=str(user_id), exists=user.exists, username=user.username)
         return self.provider.user_url(profile, ProviderIdentity(self.public_url, self.team))
 
@@ -613,22 +615,6 @@ class Application:
         await queue_.delete_by_id_and_type(incident_.uniq_id, QueueItemType.UNFREEZE)
         await unfreeze_incident(incident_, queue_, user_id)
         await self.update_incident_message(incident_)
-
-    def _load_stored_users(self, user_store, messenger_type: str) -> dict:
-        stored_users = user_store.get_all_users_by_type(messenger_type)
-        result = {}
-        for user_id, stored_data in stored_users.items():
-            result[user_id] = {
-                'id': user_id,
-                'exists': True,
-                'full_name': stored_data.get('full_name'),
-                'username': stored_data.get('username'),
-                'email': stored_data.get('email'),
-                'timezone': stored_data.get('timezone'),
-            }
-        if result:
-            logger.info(f'Loaded {len(result)} users from storage')
-        return result
 
     def _setup_http(self) -> RateLimitedClient:
         env = get_environment_config()

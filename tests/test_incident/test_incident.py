@@ -102,7 +102,7 @@ class TestIncident:
         sample_incident.ts = "thread123"
 
         link = sample_incident.generate_link("https://mattermost.test.com")
-        assert link == "https://mattermost.test.com/test-team/pl/thread123"
+        assert link == "https://mattermost.test.com/_redirect/pl/thread123"
 
     def test_generate_link_telegram(self, sample_incident):
         """Test link generation for Telegram."""
@@ -425,10 +425,10 @@ class TestIncident:
         assert f'/test/incidents/{sample_incident.uniq_id}.yml' in str(mock_file_open.call_args)
         mock_yaml_dump.assert_called_once()
 
-    @patch('app.incident.incident.ChannelManager')
+    @patch('app.incident.incident.get_config')
     def test_serialize(self, mock_channel_manager, sample_incident):
         """Test incident serialization."""
-        mock_channel_manager.return_value.get_channel_name_by_id.return_value = "test-channel"
+        mock_channel_manager.return_value.channel_manager.get_channel_name_by_id.return_value = "test-channel"
 
         result = sample_incident.serialize()
 
@@ -862,10 +862,10 @@ class TestIncident:
 class TestIncidentInhibitionFields:
     """Test cases for inhibition-related fields in Incident class."""
 
-    @patch('app.incident.incident.ChannelManager')
+    @patch('app.incident.incident.get_config')
     def test_serialize_includes_inhibition_fields(self, mock_channel_manager, sample_incident):
         """Test that serialize includes inhibition-related fields."""
-        mock_channel_manager.return_value.get_channel_name_by_id.return_value = "test-channel"
+        mock_channel_manager.return_value.channel_manager.get_channel_name_by_id.return_value = "test-channel"
         
         sample_incident.childs = ["child-1", "child-2"]
         sample_incident.parents = ["parent-1"]
@@ -894,10 +894,9 @@ class TestIncidentInhibitionFields:
         
         sample_incident.childs = ["child-1"]
         sample_incident.parents = ["parent-1", "parent-2"]
+        mock_unified_config.channel_manager.initialize(["test-channel"], {"test-channel": {"id": sample_incident.channel_id}}, "test-channel")
 
-        with patch('app.incident.incident.incident_ws'), \
-             patch('app.incident.incident.ChannelManager') as mock_channel_manager:
-            mock_channel_manager.return_value.get_channel_name_by_id.return_value = "test-channel"
+        with patch('app.incident.incident.incident_ws'):
             sample_incident.dump()
 
         call_args = mock_yaml_dump.call_args

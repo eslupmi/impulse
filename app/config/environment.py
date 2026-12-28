@@ -3,7 +3,7 @@ import re
 from typing import Literal, cast, overload
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError, field_validator, model_validator
 
 load_dotenv()
 
@@ -47,6 +47,9 @@ def _env_optional_str(name: str) -> str | None:
 class EnvironmentConfig(BaseModel):
     """Environment-based configuration loaded from environment variables"""
     
+    messenger_address: str | None = Field(default_factory=lambda: _env_optional_str('MESSENGER_ADDRESS'), validate_default=True)
+    impulse_address: str | None = Field(default_factory=lambda: _env_optional_str('IMPULSE_ADDRESS'), validate_default=True)
+
     # Authentication tokens and secrets
     auth_client_id: str = Field(
         default_factory=lambda: os.getenv('AUTH_CLIENT_ID', ''),
@@ -176,6 +179,16 @@ class EnvironmentConfig(BaseModel):
         validate_default=True,
         description="Application edition; changing it requires a restart"
     )
+
+    @field_validator('messenger_address', 'impulse_address')
+    @classmethod
+    def validate_base_url(cls, value):
+        if value:
+            url = AnyHttpUrl(value)
+            if url.query or url.fragment or url.username or url.password:
+                raise ValueError('Expected a base HTTP(S) URL without credentials, query or fragment')
+            return value.rstrip('/')
+        return None
 
     @model_validator(mode='after')
     def validate_storage(self):

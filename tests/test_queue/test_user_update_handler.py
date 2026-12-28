@@ -7,7 +7,7 @@ from unittest.mock import Mock, AsyncMock, patch
 import pytest
 
 from app.queue.handlers.user_update_handler import UserUpdateHandler
-from app.im.user_store import USER_REFRESH_HOURS
+from app.im.user_store import USER_REFRESH_HOURS, UserUpdateScheduler
 from app.queue.constants import QueueItemType
 
 
@@ -41,6 +41,7 @@ class TestUserUpdateHandler:
     @pytest.fixture
     def handler(self, mock_queue, mock_application, mock_incidents):
         """Create a UserUpdateHandler instance."""
+        mock_application._user_scheduler = UserUpdateScheduler(mock_queue, mock_application.type)
         return UserUpdateHandler(mock_queue, mock_application, mock_incidents)
 
     def test_handler_initialization(self, mock_queue, mock_application, mock_incidents):
@@ -61,40 +62,30 @@ class TestUserUpdateHandler:
             mock_store.return_value.save.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_handle_user_not_found(self, handler, mock_queue, mock_application):
-        """Test handle when user not found in messenger still schedules next refresh."""
-        user_id = "U123456"
-        mock_application.get_user_details.return_value = {'exists': False}
-        
-        mock_user_store = Mock()
-        
-        with patch('app.queue.handlers.user_update_handler.get_user_store', return_value=mock_user_store):
-            await handler.handle(user_id)
-
-        mock_application.get_user_details.assert_awaited_once_with(user_id)
-        
-        # Should not save to user store
-        mock_user_store.save.assert_not_called()
-        
-        # Should still schedule next refresh
-        mock_queue.put.assert_called_once()
+    @pytest.mark.parametrize('result', [{'exists': False}, TimeoutError(), ConnectionError()])
+    async def test_failed_refresh_keeps_known_profile_and_schedules_retry(
+        self, handler, mock_queue, mock_application, caplog, result,
+    ):
+        mock_application.get_user_details.side_effect = [result]
+        with patch('app.queue.handlers.user_update_handler.get_user_store') as store:
+            await handler.handle("U123456")
+        mock_application.get_user_details.assert_awaited_once_with("U123456")
+        store.return_value.save.assert_not_called()
+        mock_application.users.add_user.assert_not_called()
+        assert any(record.levelname == "WARNING" for record in caplog.records)
+        when, kind = mock_queue.put.call_args.args
+        assert kind == QueueItemType.UPDATE_USER
+        assert 290 < (when - datetime.now(timezone.utc)).total_seconds() <= 300
+        assert mock_queue.put.call_args.kwargs == {'identifier': 'U123456'}
 
     @pytest.mark.asyncio
-    async def test_handle_api_exception(self, handler, mock_queue, mock_application):
-        """Test handle with API exception still schedules next refresh."""
-        user_id = "U123456"
-        mock_application.get_user_details.side_effect = Exception("API Error")
-        
-        mock_user_store = Mock()
-        
-        with patch('app.queue.handlers.user_update_handler.get_user_store', return_value=mock_user_store):
-            await handler.handle(user_id)
-        
-        # Should not save to user store
-        mock_user_store.save.assert_not_called()
-        
-        # Should still schedule next refresh (resilient to errors)
-        mock_queue.put.assert_called_once()
+    async def test_removed_unresolved_id_is_forgotten(self, handler, mock_application, mock_queue):
+        mock_application.users.get_user_by_id.return_value = None
+        mock_application._user_scheduler._scheduled.add('removed')
+        await handler.handle('removed')
+        assert 'removed' not in mock_application._user_scheduler._scheduled
+        mock_application.get_user_details.assert_not_called()
+        mock_queue.put.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_schedule_next_refresh_timing(self, handler, mock_queue, mock_application):
@@ -102,7 +93,7 @@ class TestUserUpdateHandler:
         user_id = "U123456"
         mock_queue.get_latest_item_by_type.return_value = None
         
-        await handler._schedule_next_refresh(user_id)
+        await handler.app._user_scheduler.schedule_refresh(user_id)
         
         mock_queue.put.assert_called_once()
         call_args = mock_queue.put.call_args
@@ -124,7 +115,7 @@ class TestUserUpdateHandler:
         future_time = datetime.now(timezone.utc) + timedelta(hours=USER_REFRESH_HOURS + 1)
         mock_queue.get_latest_item_by_type.return_value = future_time
         
-        await handler._schedule_next_refresh(user_id)
+        await handler.app._user_scheduler.schedule_refresh(user_id)
         
         mock_queue.put.assert_called_once()
         call_args = mock_queue.put.call_args
@@ -141,7 +132,7 @@ class TestUserUpdateHandler:
         """Test _schedule_next_refresh uses correct queue item type."""
         user_id = "U123456"
         
-        await handler._schedule_next_refresh(user_id)
+        await handler.app._user_scheduler.schedule_refresh(user_id)
         
         mock_queue.put.assert_called_once()
         call_args = mock_queue.put.call_args
@@ -162,6 +153,7 @@ class TestUserUpdateHandler:
             mock_app.create_user = Mock(return_value=Mock())
             mock_app.users = Mock()
             
+            mock_app._user_scheduler = UserUpdateScheduler(mock_queue, mock_app.type)
             handler = UserUpdateHandler(mock_queue, mock_app, mock_incidents)
             
             mock_user_store = Mock()

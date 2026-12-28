@@ -146,7 +146,7 @@ POST `/release` - release a resolved assigned incident (`uniq_id`). Requires a U
 
 ### HTTP `/-/reload` [POST]
 
-Reload server configuration without restart.
+[Reload YAML settings](check.md) on the primary. Use `HTTP_PREFIX` before the path if configured.
 
 **Requirements:**
 
@@ -154,6 +154,7 @@ Reload server configuration without restart.
 
 **Responses:**
 
-- `200 OK` - Configuration reloaded successfully
-- `400 Bad Request` - Configuration reload failed
+- `200 OK` - Local settings applied. Background lookups may still be pending.
+- `400 Bad Request` - Local validation failed or a restart-only setting changed. The old configuration remains active.
+- `503 Service Unavailable` - Standby or primary ownership lost during reload.
 - `500 Internal Server Error` - Unexpected reload error

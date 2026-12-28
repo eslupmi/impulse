@@ -1,8 +1,7 @@
-
-
 from app.config.environment import get_environment_config
-from app.config.loader import ConfigValidationError, load_and_validate_config
+from app.config.loader import load_and_validate_config
 from app.config.validation import ImpulseConfig
+from app.im.channel_manager import ChannelManager
 from app.logging import logger
 
 INCIDENT_SCHEMA_VERSION = 'v3.7.0'
@@ -18,6 +17,7 @@ class UnifiedConfig:
 
     def __init__(self, app: ImpulseConfig):
         self.app = app
+        self.channel_manager = ChannelManager()
 
         self.INCIDENT_ACTUAL_VERSION = INCIDENT_SCHEMA_VERSION
         self.check_updates = True
@@ -33,6 +33,7 @@ class UnifiedConfig:
     @property
     def ui_config(self):
         return self.app.ui
+
 
 _config: UnifiedConfig | None = None
 
@@ -54,43 +55,17 @@ def load_unified_config(exit_on_error: bool = True) -> UnifiedConfig:
         validated_config, _ = load_and_validate_config(config_path)
         return UnifiedConfig(app=validated_config)
 
-    except ConfigValidationError as e:
-        if exit_on_error:
-            logger.error("Config validation failed", extra={'error': str(e)})
-            raise SystemExit(1)
-        else:
-            logger.warning("Config validation failed", extra={'error': str(e)})
+    except Exception as error:
+        if not exit_on_error:
+            logger.warning("Config load failed", extra={'error': str(error)})
             raise
-    except Exception as e:
-        if exit_on_error:
-            logger.error("Config load failed", extra={'error': str(e)})
-            raise SystemExit(1)
-        else:
-            logger.warning("Config load failed", extra={'error': str(e)})
-            raise
+        logger.error("Config load failed", extra={'error': str(error)})
+        raise SystemExit(1) from error
 
 
-def reload_config() -> bool:
+def publish_config(config: UnifiedConfig) -> None:
     global _config
-    current_config = get_config()
-
-    try:
-        new_config = load_unified_config(exit_on_error=False)
-        if new_config.messenger.type == current_config.messenger.type:
-            _config = new_config
-            return True
-        else:
-            logger.warning("Application type changed, keeping current configuration")
-            return False
-
-    except ConfigValidationError as e:
-        logger.warning("Config validation failed, keeping current config", extra={'error': str(e)})
-        _config = current_config
-        return False
-    except Exception as e:  # noqa: BLE001
-        logger.warning("Config reload failed, keeping current config", extra={'error': str(e)})
-        _config = current_config
-        return False
+    _config = config
 
 
 def validate_config_only():

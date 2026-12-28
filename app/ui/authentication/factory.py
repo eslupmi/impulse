@@ -19,20 +19,13 @@ if TYPE_CHECKING:
     from app.config.environment import EnvironmentConfig
     from app.config.validation import ImpulseConfig
 
-def _build_configured_users(config: 'ImpulseConfig') -> dict[str, AuthUser]:
-    users = config.messenger.users
-    messenger = config.messenger.type
-    configured_users: dict[str, AuthUser] = {}
-    for user_name, user in users.items():
-        user_id = str(user.id).strip()
-        if not user_id:
-            continue
-        configured_users[user_id] = AuthUser(
-            id=user_id,
-            username=user_name,
-            messenger=messenger,
-        )
-    return configured_users
+def configured_users(config: 'ImpulseConfig') -> dict[str, AuthUser]:
+    if config.messenger.type == "none":
+        return {}
+    return {
+        str(user.id): AuthUser(id=str(user.id), username=name, messenger=config.messenger.type)
+        for name, user in config.messenger.users.items()
+    }
 
 
 def _build_provider(messenger_type: str, client_id: str, client_secret: str, redirect_uri: str,
@@ -47,23 +40,12 @@ def _build_provider(messenger_type: str, client_id: str, client_secret: str, red
     return UnsupportedAuthenticationProvider()
 
 
-def _build_allowed_user_ids(config: 'ImpulseConfig', messenger_type: str) -> set[str]:
-    users = config.messenger.users
-    allowed_user_ids = {str(user.id) for user in users.values()}
-    logger.info(
-        "Auth whitelist enabled",
-        extra={"allowed_users_count": len(allowed_user_ids), "messenger_type": messenger_type},
-    )
-    return allowed_user_ids
-
-
 def build_auth_manager(config: 'ImpulseConfig', env_config: 'EnvironmentConfig', http_prefix: str = "") -> UserAuthenticationManager:
     messenger_type = config.messenger.type
     client_id = env_config.auth_client_id.strip()
     client_secret = env_config.auth_client_secret.strip()
     redirect_uri = env_config.auth_redirect_url.strip()
-    configured_users = _build_configured_users(config)
-    allowed_user_ids = _build_allowed_user_ids(config, messenger_type)
+    users = configured_users(config)
     provider = _build_provider(messenger_type, client_id, client_secret, redirect_uri, config)
     default_redirect_path = http_prefix or "/"
 
@@ -72,10 +54,10 @@ def build_auth_manager(config: 'ImpulseConfig', env_config: 'EnvironmentConfig',
         redirect_uri=redirect_uri,
         cookie_secure=env_config.auth_cookie_secure,
         cookie_path=http_prefix or "/",
-        allowed_user_ids=allowed_user_ids,
+        allowed_user_ids=set(users),
         default_redirect_path=default_redirect_path,
         allowed_redirect_prefixes={default_redirect_path},
-        configured_users=configured_users,
+        configured_users=users,
         session_store=FileSessionStore(
             root_dir=str(Path(env_config.storage_root) / "sessions"), storage=get_storage(env_config)
         ),

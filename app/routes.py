@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.api.models import FREEZE_OPTIONS, AssignmentRequest, FreezeRequest
 from app.api.router import create_api_router
-from app.config.config import get_config, reload_config
+from app.config.config import get_config
 from app.edition import EDITION
 from app.im.chain.ui_chains_store import InvalidShiftSteps, ui_chains_store
 from app.logging import logger
@@ -483,28 +483,14 @@ def create_router(http_prefix: str, fastapi_app: FastAPI | None = None, auth_man
 
     @router.post("/-/reload")
     async def post_reload(request: Request):
-        if is_standby_mode(request.app.state):
+        from app.lifespan import reload_config
+
+        status = await reload_config(request.app)
+        if status == 503:
             raise HTTPException(status_code=503, detail=STANDBY_MODE_MESSAGE)
-        
-        try:
-            from app.lifespan import _cleanup_application_objects, create_main_objects
-            
-            logger.info("Reloading configuration via API")
-            success = reload_config()
-            if success:
-                await _cleanup_application_objects(request.app, reload=True)
-                await create_main_objects(request.app, reload=True)
-                logger.info("Configuration reloaded via API")
-                return Response(
-                    status_code=200,
-                    content="OK",
-                    media_type="text/plain"
-                )
-            else:
-                raise HTTPException(status_code=400, detail="Configuration reload failed")
-        except Exception as e:  # noqa: BLE001
-            logger.error("Configuration reload error via API", extra={'error': str(e)})
-            raise HTTPException(status_code=500, detail=str(e))
+        if status == 400:
+            raise HTTPException(status_code=400, detail="Configuration reload failed")
+        return Response("OK", media_type="text/plain")
 
     @router.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):

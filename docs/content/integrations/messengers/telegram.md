@@ -5,6 +5,8 @@
 
 In Telegram, although the configuration uses the term **channels**, they are actually implemented as groups with topics.
 
+Set [`IMPULSE_ADDRESS`](../../envs.md) to a public HTTPS URL for callbacks. Include the HTTP prefix if configured and omit `/app`.
+
 ## Authentication
 
 1. Use [https://&lt;impulse_domain&gt;/auth/callback](https://<impulse_domain>/auth/callback) as ENV `AUTH_REDIRECT_URL`[↰](../../envs.md)

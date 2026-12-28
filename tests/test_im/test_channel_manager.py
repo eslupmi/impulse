@@ -3,7 +3,6 @@ Unit tests for app.im.channel_manager module.
 """
 from unittest.mock import Mock, patch
 
-import pytest
 
 from impulse_telegram.config import TelegramChannel
 from app.im.channel_manager import ChannelManager
@@ -12,24 +11,13 @@ from app.im.channel_manager import ChannelManager
 class TestChannelManager:
     """Test cases for ChannelManager class."""
 
-    def setup_method(self):
-        """Reset singleton instance before each test."""
-        ChannelManager._instance = None
-
-    def test_channel_manager_singleton(self):
-        """Test that ChannelManager is a singleton."""
-        manager1 = ChannelManager()
-        manager2 = ChannelManager()
-
-        assert manager1 is manager2
-        assert manager1._initialized is True
-
-    def test_channel_manager_initialization(self):
-        """Test ChannelManager initialization."""
-        manager = ChannelManager()
-
-        assert manager._initialized is True
-        assert manager._channels == {}
+    def test_candidate_is_isolated_from_live_channels(self):
+        live = ChannelManager()
+        live.initialize(['old'], {'old': {'id': 'C1'}}, 'old')
+        candidate = ChannelManager()
+        candidate.initialize(['new'], {'new': {'id': 'C1'}}, 'new')
+        assert live.get_channel_name_by_id('C1') == 'old'
+        assert candidate.get_channel_name_by_id('C1') == 'new'
 
     def test_initialize_with_valid_channels(self):
         """Test initialize with valid channel configuration."""
@@ -47,7 +35,7 @@ class TestChannelManager:
         }
         default_channel = "default"
 
-        with patch('app.im.channel_manager.logger') as mock_logger:
+        with patch('app.im.channel_manager.logger'):
             manager = ChannelManager()
             result = manager.initialize(channels_list, channels_config, default_channel)
 
@@ -91,9 +79,7 @@ class TestChannelManager:
             )
 
             # Check result structure
-            assert len(result) == 2
-            assert "channel1" in result
-            assert "undefined_channel" in result
+            assert set(result) == {"channel1", "undefined_channel", "default"}
 
             # Check that undefined channel uses default
             assert result["undefined_channel"]["id"] == "C999999999"

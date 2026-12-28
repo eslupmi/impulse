@@ -54,6 +54,25 @@ class UserManager:
         self._users: dict[str, ProfileUser] = {}  # user_id -> ProfileUser
         self._named: dict[str, ProfileUser] = {}  # config_name -> ProfileUser
 
+    def rebind(self, configured, admins, create_user):
+        """Keep profiles by ID, rebuild names and permissions from the new file."""
+        from copy import copy
+
+        result = UserManager()
+        admins = set(admins)
+        for user_id, user in self._users.items():
+            if user.exists:
+                profile = copy(user)
+                profile.roles = []
+                result.add_user(user_id, profile)
+        for name, info in configured.items():
+            user_id = str(info.id)
+            user = result.get_user_by_id(user_id) or create_user(name, {'id': info.id})
+            user.name = name
+            user.roles = ['admin'] if name in admins else []
+            result.add_user(user_id, user, name)
+        return result
+
     def add_user(self, user_id: str, user: ProfileUser, config_name: str | None = None) -> None:
         self._users[user_id] = user
         if config_name:

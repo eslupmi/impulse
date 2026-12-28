@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from app.config.config import UnifiedConfig
+from app.im.channel_manager import ChannelManager
 from app.config.environment import EnvironmentConfig
 from app.config.validation import ImpulseConfig
 from impulse_mattermost.config import MattermostApplicationConfig
@@ -89,7 +90,7 @@ def mock_get_config_globally():
         app_config.ui.columns = []
         
         # Create unified config
-        unified_config = Mock(spec=UnifiedConfig)
+        unified_config = Mock(spec=UnifiedConfig, channel_manager=ChannelManager())
         unified_config.env = env_config
         unified_config.app = app_config
         unified_config.INCIDENT_ACTUAL_VERSION = "v3.7.0"
@@ -194,7 +195,7 @@ def mock_impulse_config():
 @pytest.fixture
 def mock_unified_config(mock_impulse_config):
     """Mock UnifiedConfig for testing."""
-    config = Mock(spec=UnifiedConfig)
+    config = Mock(spec=UnifiedConfig, channel_manager=ChannelManager())
     config.app = mock_impulse_config
     config.INCIDENT_ACTUAL_VERSION = "v3.7.0"
     config.check_updates = True

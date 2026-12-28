@@ -1,5 +1,12 @@
 # Mattermost
 
+Set [`MESSENGER_ADDRESS` and `IMPULSE_ADDRESS`](../../envs.md) before starting IMPulse.
+
+```sh
+MESSENGER_ADDRESS=https://chat.example.org
+IMPULSE_ADDRESS=https://alerts.example.org
+```
+
 ## Authentication
 
 1. Use [https://&lt;impulse_domain&gt;/auth/callback](https://<impulse_domain>/auth/callback) as ENV `AUTH_REDIRECT_URL`[↰](../../envs.md)
@@ -9,7 +16,7 @@
         - set "Is Public Client" to **No**
         - set "Display Name" to **IMPulse OAuth**
         - set "Description" to **-**
-        - set "Homepage" to the same as [messenger.impulse_address](../../config_file.md#messengerimpulse_address)
+        - set "Homepage" to the same as [`IMPULSE_ADDRESS`](../../envs.md)
         - set "Callback URLs" same as `AUTH_REDIRECT_URL`[↰](../../envs.md)
     - press **Save**
     - use "Client ID" as ENV `AUTH_CLIENT_ID`[↰](../../envs.md)

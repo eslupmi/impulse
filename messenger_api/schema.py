@@ -1,10 +1,22 @@
 """Public configuration schema for the version 1 messenger API."""
-import re
 from enum import Enum
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
+
+def _timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except ZoneInfoNotFoundError as error:
+        raise ValueError(f"Unknown timezone '{value}'") from error
+    return value
+
+
+Timezone = Annotated[str, AfterValidator(_timezone)]
+ClockTime = Annotated[str, Field(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
+Duration = Annotated[str, Field(pattern=r'^\d+[smhd]$')]
 HttpBase = Annotated[str, AfterValidator(lambda v: v.rstrip("/"))]
 
 class ChainType(str, Enum):
@@ -36,7 +48,7 @@ class SimpleChainStep(BaseModel):
     group: str | None = Field(None, description="Slack group to notify")
     webhook: str | None = Field(None, description="Webhook to call")
     chain: str | None = Field(None, description="Nested chain to execute")
-    wait: str | None = Field(None, description="Wait duration (e.g., '5m', '1h')")
+    wait: Duration | None = Field(None, description="Wait duration (e.g., '5m', '1h')")
     condition: str | None = Field(None, alias='if', description="Edition-specific condition, preserved without interpretation")
 
     @model_validator(mode='after')
@@ -49,19 +61,6 @@ class SimpleChainStep(BaseModel):
             raise ValueError("Exactly one of user, user_group, group, webhook, chain, or wait must be specified")
 
         return self
-
-    @field_validator('wait')
-    @classmethod
-    def validate_wait_format(cls, v):
-        """Validate wait duration format"""
-        if v is None:
-            return v
-
-        # Check format like "5m", "1h", "30s", "2d"
-        if not re.match(r'^\d+[smhd]$', v):
-            raise ValueError("Wait duration must be in format like '5m', '1h', '30s', or '2d'")
-
-        return v
 
     def get_type_and_value(self) -> tuple[str, str]:
         """Get both type and value of this chain step"""
@@ -84,11 +83,11 @@ class SimpleChainStep(BaseModel):
         return self.chain is not None
 
 class ScheduleMatcherExpression(BaseModel):
-    """Schedule matcher expression - fully flexible"""
-    start_day_expr: str = Field(..., description="Start day expression")
-    start_day_values: list[Any] = Field(..., description="Start day values")
-    start_time: Any = Field(..., description="Start time in any format")
-    duration: Any = Field(..., description="Duration in any format")
+    start_day_expr: str = Field(pattern=r'^(date|(dow|dom)(\s?%\s?[1-9])?)$')
+    start_day_values: list[Any]
+    start_time: ClockTime | None = None
+    duration: Duration | None = None
+
 
 class ScheduleEntry(BaseModel):
     """Schedule entry configuration"""
@@ -98,7 +97,7 @@ class ScheduleEntry(BaseModel):
 class ScheduleChain(BaseModel):
     """Schedule chain configuration"""
     type: Literal[ChainType.SCHEDULE] = Field(..., description="Chain type")
-    timezone: str = Field("UTC", description="Timezone")
+    timezone: Timezone = Field("UTC", description="Timezone")
     schedule: list[ScheduleEntry] = Field(..., description="Schedule entries")
 
 class CloudChain(BaseModel):
@@ -135,34 +134,26 @@ class BaseApplicationConfig(BaseModel):
     channels: dict[str, Any] = Field(default_factory=dict)
     users: dict[str, BaseUser] = Field(default_factory=dict)
 
-    @field_validator('admin_users')
-    @classmethod
-    def validate_admin_users_exist(cls, v, info):
-        """Validate that admin users exist in users"""
-        if info.data.get('users'):
-            for admin_user in v:
-                if admin_user not in info.data['users']:
-                    raise ValueError(f"Admin user '{admin_user}' not found in users")
-        return v
-
     @field_validator('chains')
     @classmethod
-    def validate_chains_structure_and_references(cls, v, info):
+    def validate_chains_structure(cls, v):
         """Validate chain structure"""
         validated_chains = {}
 
         for chain_name, chain_config in v.items():
             if isinstance(chain_config, list):
-                validated_chains[chain_name] = [SimpleChainStep(**step) for step in chain_config]
+                validated_chains[chain_name] = [SimpleChainStep.model_validate(step) for step in chain_config]
             elif isinstance(chain_config, dict):
                 chain_type = chain_config.get('type')
                 if chain_type == 'schedule':
-                    validated_chains[chain_name] = ScheduleChain(**chain_config)
+                    validated_chains[chain_name] = ScheduleChain.model_validate(chain_config)
                 elif chain_type == 'cloud':
-                    validated_chains[chain_name] = CloudChain(**chain_config)
+                    validated_chains[chain_name] = CloudChain.model_validate(chain_config)
                 elif chain_type == 'ui':
                     validated_chains[chain_name] = chain_config
                 else:
                     raise ValueError(f"Unknown chain type for chain '{chain_name}': {chain_type}")
+            else:
+                raise ValueError(f"Invalid chain '{chain_name}': expected a list or mapping")
 
         return validated_chains

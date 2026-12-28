@@ -4,7 +4,6 @@
 #   timezone: UTC  # timezone used for Freeze delay
 
 messenger:  # messenger configuration
-  # address: https://<your_messenger_domain>  # your messenger server address (Mattermost)
   admin_users: ["Dmitry"]  # IMPulse administrators (from messenger.users) notified of any warnings
   channels:  # define channels by their ID to use them in the route section
     incidents_default: {id: C09NSUL269T}
@@ -24,19 +23,13 @@ messenger:  # messenger configuration
       - wait: 10m
       - user: Valery
       - wait: 20m
-      - user: CEO
-  # impulse_address: https://<your_impulse_domain>  # IMPulse address for button callbacks (Mattermost, Telegram). Telegram supported only HTTPS
+      - user: Grigory
   users:  # users declaration
     Dmitry: {id: U73MD1YLR4M}
     Valery: {id: X58QP9ZKT2N}
     Grigory: {id: V64JRM8YB3L}
   user_groups:  # groups of users for bulk notification
     devops: {users: ["Dmitry", "Valery"]}
-  team: KOMANDA  # team name (Mattermost)
-  template_files:  # path to custom template files for status_icons, header, and body
-    status_icons: templates/mattermost_status_icons.j2
-    header: templates/mattermost_header.j2
-    body: templates/mattermost_body.j2
   type: slack  # messenger type (mattermost, none, slack, telegram)
 
 inhibit_rules:

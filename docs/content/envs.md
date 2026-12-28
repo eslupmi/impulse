@@ -2,6 +2,8 @@
 
 Environment variables are created in `.env` file for python installation or in `docker-compose.yml` for docker installation.
 
+All environment variables take effect on **restart**. See [Check and reload](concepts/check.md) for the YAML settings you can change while running and how to migrate legacy addresses. `CORS_ALLOWED_ORIGINS` is deprecated and ignored.
+
 !!! info "Required variables"
 
     Variables marked with "*" are mandatory, but only if the feature in the "Used for" column is used.
@@ -10,6 +12,7 @@ Environment variables are created in `.env` file for python installation or in `
 |-|-|-|-|
 | AUTH_CLIENT_ID * | OAuth Client ID | | for [authentication](guides/authentication.md) |
 | AUTH_CLIENT_SECRET * | OAuth Client Secret | | for [authentication](guides/authentication.md) |
+| AUTH_COOKIE_SECURE | Set the Secure attribute on the session cookie | true | for [authentication](guides/authentication.md) |
 | AUTH_REDIRECT_URL * | OAuth Redirect URL | | for [authentication](guides/authentication.md) |
 | CHAIN_PROVIDER_DAYS_TO_SYNC | How many days will be synced | 7 | for [cloud chain](config_file.md#cloud-chains) |
 | CHAIN_PROVIDER_MAX_EVENTS | Maximum events which will be synced | 10 | for [cloud chain](config_file.md#cloud-chains) |
@@ -20,6 +23,7 @@ Environment variables are created in `.env` file for python installation or in `
 | HTTP_PREFIX | HTTP prefix for reverse proxy deployments<br/>(e.g., `/impulse`) | | - |
 | HTTP_PROXY | HTTP proxy URL for outbound HTTP requests<br/> | | - |
 | HTTPS_PROXY | HTTPS proxy URL for outbound HTTPS requests<br/> | | - |
+| IMPULSE_ADDRESS * | Public IMPulse URL, including `HTTP_PREFIX` if used. Omit the final `/app`. Telegram requires HTTPS. | | Mattermost, Telegram and Pachca button callbacks |
 | JIRA_API_TOKEN * | Jira API token for Basic Auth | | for [task management](integrations/task_management/jira.md) |
 | JIRA_BASE_URL * | Jira base URL<br/>(e.g., [https://your-domain.atlassian.net](https://your-domain.atlassian.net)) | | for [task management](integrations/task_management/jira.md) |
 | JIRA_USER_EMAIL * | Jira user email for Basic Auth | | for [task management](integrations/task_management/jira.md) |
@@ -27,6 +31,7 @@ Environment variables are created in `.env` file for python installation or in `
 | LISTEN_PORT | Port to listen on | 5000 | - |
 | LOG_LEVEL | Log [level](https://docs.python.org/3/library/logging.html#logging-levels) | INFO | - |
 | MATTERMOST_ACCESS_TOKEN * | Mattermost 'Access Token' | | for [Mattermost](integrations/messengers/mattermost.md) |
+| MESSENGER_ADDRESS * | Mattermost server URL, e.g. `https://chat.example.org` | | [Mattermost](integrations/messengers/mattermost.md) |
 | NO_PROXY | Comma-separated hosts that bypass the proxy<br/> | | - |
 | PACHCA_BOT_TOKEN * | Pachca bot 'API' token | | for [Pachca](integrations/messengers/pachca.md) |
 | PACHCA_SIGNING_SECRET * | Pachca bot outgoing webhook 'Signing secret' | | for [Pachca](integrations/messengers/pachca.md) |

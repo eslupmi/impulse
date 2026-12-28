@@ -15,6 +15,12 @@ from messenger_api import (
 
 logger = logging.getLogger('main_logger')
 
+# Compatibility with installed v1 providers whose post links still require a team.
+# Keep this scoped to the provider. Third-party models may have unrelated team fields.
+TEAM_LINKS = {
+    'mattermost': {'post_team': '_redirect', 'user_url': '{base}/{team}/messages/@{username}'},
+}
+
 
 class _ProviderContractError(TypeError):
     """A provider supplied an object outside the installed-provider contract."""

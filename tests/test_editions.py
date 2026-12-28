@@ -132,7 +132,7 @@ def test_community_accepts_configuration_conditions_with_warning(kind, prevalida
         'schedule': {'type': 'schedule', 'schedule': [{'steps': steps}]},
         'cloud': {'type': 'cloud', 'provider': 'google', 'calendar_id': 'test', 'default_steps': steps},
     }
-    config = {'type': 'none', 'admin_users': [], 'chains': {'oncall': definitions[kind]}}
+    config = {'type': 'none', 'admin_users': [], 'users': {'alice': {'id': 'U1'}}, 'chains': {'oncall': definitions[kind]}}
     if prevalidated:
         config = BaseApplicationConfig(**config)
     parsed = ImpulseConfig(messenger=config)

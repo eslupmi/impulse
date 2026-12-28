@@ -3,7 +3,7 @@
 import uuid
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from messenger_api import (
     BaseApplicationConfig,
@@ -23,16 +23,6 @@ class NullApplicationConfig(BaseApplicationConfig):
     users: dict[str, Any] = Field(default_factory=dict, description="User definitions (not used)")
     admin_users: list[str] = Field(default_factory=list, description="Admin users (not used)")
     impulse_address: str | None = Field(None, description="Impulse callback address (not used)")
-
-    @field_validator('admin_users')
-    @classmethod
-    def validate_admin_users_exist(cls, v, info):
-        return v
-
-    @field_validator('chains')
-    @classmethod
-    def validate_chains_structure_and_references(cls, v, info):
-        return v
 
 
 class NoneProvider(MessengerProvider):

@@ -29,7 +29,7 @@ To create the bot as a non-administrator, **Who can create integrations** in the
     - enable the **Button clicks** event
     - copy the **Signing secret** and use it as the `PACHCA_SIGNING_SECRET`[↰](../../envs.md) environment variable
 
-    You don't need to enter the webhook URL: on startup IMPulse registers `<messenger.impulse_address>/app` itself, so [messenger.impulse_address](../../config_file.md#messengerimpulse_address) must be reachable from Pachca. Include `HTTP_PREFIX`[↰](../../envs.md) in it if set. Button clicks are accepted only with a valid signature and not older than 60 seconds, so keep the IMPulse server clock in sync.
+    You don't need to enter the webhook URL: on startup IMPulse registers `<IMPULSE_ADDRESS>/app` itself, so [`IMPULSE_ADDRESS`](../../envs.md) must be reachable from Pachca. Include `HTTP_PREFIX`[↰](../../envs.md) in it if set. Button clicks are accepted only with a valid signature and not older than 60 seconds, so keep the IMPulse server clock in sync.
 
 ## Authentication
 
@@ -79,7 +79,6 @@ curl -s -H "Authorization: Bearer $PACHCA_BOT_TOKEN" "https://api.pachca.com/api
     ```yaml
     messenger:
       type: pachca
-      impulse_address: https://<impulse_domain>
       admin_users: ["Dmitry"]
       channels:
         incidents_default: {id: 334}
@@ -92,6 +91,7 @@ curl -s -H "Authorization: Bearer $PACHCA_BOT_TOKEN" "https://api.pachca.com/api
 === ".env"
 
     ```sh
+    IMPULSE_ADDRESS=https://<impulse_domain>
     PACHCA_BOT_TOKEN=<bot_token>
     PACHCA_SIGNING_SECRET=<outgoing_webhook_signing_secret>
 

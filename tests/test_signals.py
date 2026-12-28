@@ -10,62 +10,24 @@ from app.signals import setup_sighup_handler
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('reload_ok,owned_before,owned_after', [
-    (True, True, True),
-    (False, True, True),
-    (True, False, False),
-    (True, True, False),
-])
-async def test_sighup_reload_tracks_work_and_requires_ownership(reload_ok, owned_before, owned_after, monkeypatch):
-    monkeypatch.setattr('app.signals.signal.SIGHUP', 1, raising=False)
-    app = FastAPI()
-    owned = owned_before
-    app.state.is_standby = False
-    app.state.file_lock = Mock(spec=S3Lock, check_owned=lambda: owned)
-    app.state.runtime_tasks = set()
-    cleanup, create = AsyncMock(), AsyncMock()
-
-    with patch('app.signals.reload_config', return_value=reload_ok), \
-            patch('app.signals.signal.signal') as registered:
-        setup_sighup_handler(app, create, cleanup)
-        handler = registered.call_args.args[1]
-        handler(1, None)
-        pending = tuple(app.state.runtime_tasks)
-        assert bool(pending) == (reload_ok and owned_before)
-        owned = owned_after
-        await asyncio.gather(*pending)
-        await asyncio.sleep(0)
-
-    if reload_ok and owned_before and owned_after:
-        cleanup.assert_awaited_once_with(app, reload=True)
-        create.assert_awaited_once_with(app, reload=True)
-    else:
-        cleanup.assert_not_awaited()
-        create.assert_not_awaited()
-    assert not app.state.runtime_tasks
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize('standby', [False, True])
-async def test_filesystem_sighup_uses_standby_state_without_lease_checks(standby, monkeypatch):
+@pytest.mark.parametrize('lock_type', [FileLock, S3Lock])
+@pytest.mark.parametrize('standby, owned', [(False, True), (False, False), (True, True)])
+async def test_sighup_dispatches_on_the_serving_loop_only_if_primary(lock_type, standby, owned, monkeypatch):
     monkeypatch.setattr('app.signals.signal.SIGHUP', 1, raising=False)
     app = FastAPI()
     app.state.is_standby = standby
-    app.state.file_lock = Mock(spec=FileLock)
+    app.state.file_lock = Mock(spec=lock_type, check_owned=lambda: owned)
     app.state.runtime_tasks = set()
-    cleanup, create = AsyncMock(), AsyncMock()
-
-    with patch('app.signals.reload_config', return_value=True), \
-            patch('app.signals.signal.signal') as registered:
-        setup_sighup_handler(app, create, cleanup)
+    reload = AsyncMock()
+    with patch('app.signals.signal.signal') as registered:
+        setup_sighup_handler(app, reload)
         registered.call_args.args[1](1, None)
-        await asyncio.gather(*app.state.runtime_tasks)
+        reload.assert_not_awaited()
         await asyncio.sleep(0)
-
-    if standby:
-        cleanup.assert_not_awaited()
-        create.assert_not_awaited()
-    else:
-        cleanup.assert_awaited_once_with(app, reload=True)
-        create.assert_awaited_once_with(app, reload=True)
+        pending = tuple(app.state.runtime_tasks)
+        assert bool(pending) == (not standby and (owned or lock_type is FileLock))
+        await asyncio.gather(*pending)
+        await asyncio.sleep(0)
+    if pending:
+        reload.assert_awaited_once_with(app)
     assert not app.state.runtime_tasks

@@ -193,14 +193,8 @@ class TestUserUpdateScheduler:
     @pytest.mark.asyncio
     async def test_schedule_all_stored_no_users(self, mock_queue):
         """Test schedule_all_stored with no stored users."""
-        mock_user_store = Mock()
-        mock_user_store.get_all_users_by_type.return_value = {}
-        
         scheduler = UserUpdateScheduler(mock_queue, "slack")
-        
-        with patch('app.im.user_store.get_user_store', return_value=mock_user_store):
-            await scheduler.schedule_all_stored()
-        
+        await scheduler.schedule_all_stored({})
         mock_queue.put.assert_not_called()
 
     @pytest.mark.asyncio
@@ -208,18 +202,11 @@ class TestUserUpdateScheduler:
         """Test schedule_all_stored schedules expired users with gaps."""
         old_time = datetime.now(timezone.utc) - timedelta(hours=USER_REFRESH_HOURS + 1)
         
-        mock_user_store = Mock()
-        mock_user_store.get_all_users_by_type.return_value = {
-            'user1': {'updated_at': old_time, 'username': 'u1'},
-            'user2': {'updated_at': old_time, 'username': 'u2'}
-        }
-        mock_user_store._is_data_expired.return_value = True
-        
         scheduler = UserUpdateScheduler(mock_queue, "slack")
-        
-        with patch('app.im.user_store.get_user_store', return_value=mock_user_store):
-            await scheduler.schedule_all_stored()
-        
+        await scheduler.schedule_all_stored({
+            'user1': {'updated_at': old_time, 'username': 'u1'},
+            'user2': {'updated_at': old_time, 'username': 'u2'},
+        })
         assert mock_queue.put.call_count == 2
 
     @pytest.mark.asyncio
@@ -230,19 +217,12 @@ class TestUserUpdateScheduler:
         for messenger_type in ("mattermost", "telegram"):
             expected_gap = get_provider_registry().resolve(messenger_type).descriptor.user_update_gap_seconds
             old_time = datetime.now(timezone.utc) - timedelta(hours=USER_REFRESH_HOURS + 1)
-            mock_user_store = Mock()
-            mock_user_store.get_all_users_by_type.return_value = {
-                'user1': {'updated_at': old_time},
-                'user2': {'updated_at': old_time}
-            }
-            mock_user_store._is_data_expired.return_value = True
-            
             mock_queue.reset_mock()
             scheduler = UserUpdateScheduler(mock_queue, messenger_type)
-            
-            with patch('app.im.user_store.get_user_store', return_value=mock_user_store):
-                await scheduler.schedule_all_stored()
-            
+            await scheduler.schedule_all_stored({
+                'user1': {'updated_at': old_time},
+                'user2': {'updated_at': old_time},
+            })
             assert mock_queue.put.call_count == 2
             call1_time = mock_queue.put.call_args_list[0][0][0]
             call2_time = mock_queue.put.call_args_list[1][0][0]

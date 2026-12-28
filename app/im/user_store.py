@@ -62,36 +62,22 @@ class UserStore:
 
     @staticmethod
     def get_refresh_time_from_data(user_data: dict[str, Any] | None) -> datetime:
-        if user_data is None:
-            return datetime.now(UTC)
-        updated_at = user_data.get('updated_at')
-        if not updated_at:
-            return datetime.now(UTC)
+        updated_at = (user_data or {}).get('updated_at')
         try:
             if isinstance(updated_at, str):
                 updated_at = datetime.fromisoformat(updated_at)
-            return updated_at + timedelta(hours=USER_REFRESH_HOURS)
-        except (ValueError, TypeError):
-            return datetime.now(UTC)
+            if isinstance(updated_at, datetime) and updated_at.tzinfo:
+                return updated_at + timedelta(hours=USER_REFRESH_HOURS)
+        except (ValueError, OverflowError):
+            pass
+        return datetime.now(UTC)
 
-    @staticmethod
-    def is_data_expired(user_data: dict[str, Any]) -> bool:
-        updated_at = user_data.get('updated_at')
-        if not updated_at:
-            return True
-        try:
-            if isinstance(updated_at, str):
-                updated_at = datetime.fromisoformat(updated_at)
-            expiry_time = updated_at + timedelta(hours=USER_REFRESH_HOURS)
-            return datetime.now(UTC) > expiry_time
-        except (ValueError, TypeError):
-            return True
-    
+    @classmethod
+    def is_data_expired(cls, user_data: dict[str, Any]) -> bool:
+        return cls.get_refresh_time_from_data(user_data) <= datetime.now(UTC)
+
     def is_expired(self, user_id: str) -> bool:
-        user_data = self.get(user_id)
-        if user_data is None:
-            return True
-        return self.is_data_expired(user_data)
+        return self.get_next_refresh_time(user_id) <= datetime.now(UTC)
 
     def save(self, user_id: str, messenger_type: str, user_data: dict[str, Any]) -> None:
         file_path = self._get_user_file_path(user_id)
@@ -145,40 +131,61 @@ class UserUpdateScheduler:
         self._messenger_type = messenger_type
         self._gap_seconds = get_provider_registry().resolve(messenger_type).descriptor.user_update_gap_seconds
         self._async_tasks: set = set()
+        self._scheduled: set[str] = set()
+        self._pending: asyncio.Task | None = None
     
-    async def schedule_all_stored(self) -> None:
+    async def schedule_all_stored(self, stored_users) -> None:
         """Schedule updates for all stored users at startup.
         
         - Expired users: schedule with gaps between UPDATE_USER items
         - Non-expired users: schedule at updated_at + 12h
         """
-        user_store = get_user_store()
-        stored_users = user_store.get_all_users_by_type(self._messenger_type)
         if not stored_users:
             return
-        
         last_immediate_schedule = datetime.now(UTC)
         for user_id, user_data in stored_users.items():
-            if user_store.is_data_expired(user_data):
-                schedule_time = last_immediate_schedule + timedelta(seconds=self._gap_seconds)
-                last_immediate_schedule = schedule_time
-            else:
-                schedule_time = user_store.get_refresh_time_from_data(user_data)
-            
+            schedule_time = UserStore.get_refresh_time_from_data(user_data)
+            if schedule_time <= datetime.now(UTC):
+                last_immediate_schedule += timedelta(seconds=self._gap_seconds)
+                schedule_time = last_immediate_schedule
+            self._scheduled.add(user_id)
             await self._queue.put(schedule_time, QueueItemType.UPDATE_USER, identifier=user_id)
         
         logger.debug('Scheduled user refresh tasks', extra={'count': len(stored_users)})
     
+    def schedule_missing(self, user_ids) -> None:
+        """Queue new IDs at provider cadence, independent of the 12-hour refresh tail."""
+        if self._pending:
+            self._pending.cancel()
+
+        async def enqueue():
+            for user_id in user_ids:
+                if user_id in self._scheduled:
+                    continue
+                await self._queue.put(datetime.now(UTC), QueueItemType.UPDATE_USER, identifier=user_id)
+                self._scheduled.add(user_id)
+                await asyncio.sleep(self._gap_seconds)
+
+        self._pending = self._track(enqueue())
+
+    def forget(self, user_id: str) -> None:
+        self._scheduled.discard(user_id)
+
     def schedule_update(self, user_id: str) -> None:
-        """Schedule a user update with proper gap from last UPDATE_USER item."""
-        async def schedule():
-            latest = await self._queue.get_latest_item_by_type(QueueItemType.UPDATE_USER)
-            now = datetime.now(UTC)
-            base_time = latest if latest and latest > now else now
-            schedule_time = base_time + timedelta(seconds=self._gap_seconds)
-            await self._queue.put(schedule_time, QueueItemType.UPDATE_USER, identifier=user_id)
-            logger.debug('Scheduled user update', extra={'user_id': user_id})
-        
-        task = asyncio.create_task(schedule())
+        if user_id in self._scheduled:
+            return
+        self._scheduled.add(user_id)
+        self._track(self.schedule_refresh(user_id))
+
+    async def schedule_refresh(self, user_id: str) -> None:
+        latest = await self._queue.get_latest_item_by_type(QueueItemType.UPDATE_USER)
+        when = datetime.now(UTC) + timedelta(hours=USER_REFRESH_HOURS)
+        if latest and latest > when:
+            when = latest + timedelta(seconds=self._gap_seconds)
+        await self._queue.put(when, QueueItemType.UPDATE_USER, identifier=user_id)
+
+    def _track(self, work):
+        task = asyncio.create_task(work)
         self._async_tasks.add(task)
         task.add_done_callback(self._async_tasks.discard)
+        return task

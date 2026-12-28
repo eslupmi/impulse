@@ -1,24 +1,14 @@
-import re
 from enum import Enum
+from graphlib import TopologicalSorter
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SerializeAsAny, field_validator, model_validator
 
-from app.im.chain.conditions import validate_chains
+from app.config.environment import get_environment_config
+from app.im.chain.conditions import validate_step
+from app.logging import logger
 from messenger_api import BaseApplicationConfig
-
-
-class DatetimeFormat(str, Enum):
-    """Supported datetime formats"""
-    ABSOLUTE = "absolute"
-    RELATIVE = "relative"
-
-
-class SortOrder(str, Enum):
-    """Supported sort orders"""
-    ASC = "asc"
-    DESC = "desc"
-    NONE = "none"
+from messenger_api.schema import ClockTime, CloudChain, Duration, ScheduleChain, Timezone
 
 
 class TaskManagementType(str, Enum):
@@ -47,17 +37,9 @@ class TaskManagementConfig(BaseModel):
 
 class GeneralConfig(BaseModel):
     """General configuration"""
-    workday_start: str = Field("09:00", description="Time when workday starts")
+    workday_start: ClockTime = Field("09:00", description="Time when workday starts")
     week_start: str = Field("Mon", description="First day of the week")
-    timezone: str = Field("UTC", description="Default timezone for freeze calculations")
-
-    @field_validator('workday_start')
-    @classmethod
-    def validate_workday_start_format(cls, v):
-        """Validate workday_start format (HH:MM)"""
-        if not re.match(r'^([01]\d|2[0-3]):([0-5]\d)$', v):
-            raise ValueError("workday_start must be in HH:MM format (e.g., '09:00')")
-        return v
+    timezone: Timezone = Field("UTC", description="Default timezone for freeze calculations")
 
     @field_validator('week_start')
     @classmethod
@@ -71,10 +53,10 @@ class GeneralConfig(BaseModel):
 
 class IncidentTimeouts(BaseModel):
     """Incident timeout configuration"""
-    firing: str | None = Field("6h", description="Firing timeout")
-    unknown: str | None = Field("6h", description="Unknown timeout")
-    resolved: str | None = Field("12h", description="Resolved timeout")
-    closed: str | None = Field("90d", description="Closed timeout")
+    firing: Duration = Field("6h", description="Firing timeout")
+    unknown: Duration = Field("6h", description="Unknown timeout")
+    resolved: Duration = Field("12h", description="Resolved timeout")
+    closed: Duration = Field("90d", description="Closed timeout")
 
     def get(self, key: str) -> str | None:
         return getattr(self, key) or None
@@ -95,10 +77,10 @@ class IncidentNotifications(BaseModel):
 
 class IncidentConfig(BaseModel):
     """Incident configuration"""
-    notifications: IncidentNotifications | None = Field(IncidentNotifications(), description="Incident timeouts")
+    notifications: IncidentNotifications = Field(default_factory=IncidentNotifications)
     timeouts: IncidentTimeouts = Field(default_factory=IncidentTimeouts, description="Incident timeouts")
 
-    @field_validator('timeouts', mode='before')
+    @field_validator('timeouts', 'notifications', mode='before')
     @classmethod
     def default_timeouts(cls, value):
         return {} if value is None else value
@@ -158,7 +140,7 @@ class UISorting(BaseModel):
         if sort_order not in ['asc', 'desc', 'none']:
             raise ValueError(f"Sort order must be 'asc', 'desc', or 'none', got: {sort_order}")
 
-        return cls(column_name=column_name, sort_order=sort_order, order=order)
+        return cls.model_validate(dict(column_name=column_name, sort_order=sort_order, order=order))
 
 
 class UIConfig(BaseModel):
@@ -176,7 +158,7 @@ class UIConfig(BaseModel):
             return v
 
         if not isinstance(v, list):
-            raise TypeError("Sorting must be a list of sort rules")
+            raise ValueError("Sorting must be a list of sort rules")
 
         sorting_objects = []
         for sort_rule in v:
@@ -185,7 +167,7 @@ class UIConfig(BaseModel):
             elif isinstance(sort_rule, UISorting):
                 sorting_objects.append(sort_rule)
             else:
-                raise TypeError("Each sorting rule must be a dictionary or UISorting object")
+                raise ValueError("Each sorting rule must be a dictionary or UISorting object")
 
         return sorting_objects
 
@@ -238,79 +220,96 @@ class ImpulseConfig(BaseModel):
     @field_validator('messenger', mode='before')
     @classmethod
     def validate_messenger(cls, value):
-        from app.im.registry import get_provider_registry
-        if not isinstance(value, BaseApplicationConfig):
-            if not isinstance(value, dict):
-                raise ValueError('Messenger configuration must be a mapping')  # noqa: TRY004
-            registration = get_provider_registry().resolve(value.get('type', ''))
-            value = registration.config_model.model_validate(value)
-        validate_chains(value.chains)
-        return value
+        from app.im.registry import TEAM_LINKS, get_provider_registry
+        if isinstance(value, BaseApplicationConfig):
+            return value
+        if not isinstance(value, dict):
+            raise ValueError('Messenger configuration must be a mapping')  # noqa: TRY004
+        model = get_provider_registry().resolve(value.get('type', '')).config_model
+        env = get_environment_config()
+        settings = value.copy()
+        # Provider API v1 accepts the resolved addresses as model fields.
+        for key, address, variable in (
+            ('address', env.messenger_address, 'MESSENGER_ADDRESS'),
+            ('impulse_address', env.impulse_address, 'IMPULSE_ADDRESS'),
+        ):
+            if value.get(key):
+                logger.warning(f"messenger.{key} is deprecated; set {variable} and restart")
+            if address and key in model.model_fields:
+                settings[key] = address
+        if value.get('type') in TEAM_LINKS and settings.get('team') is None:
+            settings['team'] = ''
+        if 'address' in model.model_fields and not settings.get('address'):
+            raise ValueError("Set MESSENGER_ADDRESS for this provider")
+        return model.model_validate(settings)
 
     @model_validator(mode='after')
-    def validate_route_exists(self):
-        """Validate that route exists"""
+    def validate_references(self):
+        from app.route.matcher import Matcher
 
-        def validate_route(route_config: RouteConfig):
-            if not route_config:
-                raise ValueError(f"'route' field is required when type is {self.messenger.type}")
+        if self.ui:
+            names = {column.name for column in self.ui.columns}
+            referenced = {rule.column_name for rule in self.ui.sorting or []}
+            missing = (referenced | set(self.ui.colors or {})) - names
+            if missing:
+                raise ValueError(f"Unknown UI columns: {', '.join(sorted(missing))}")
+        for rule in self.inhibit_rules:
+            for expression in rule.source_matchers + rule.target_matchers:
+                Matcher(expression)
 
-        if self.messenger.type != 'none':
-            validate_route(self.route)
+        messenger = self.messenger
+        if messenger.type != 'none' and not self.route:
+            raise ValueError(f"'route' field is required when type is {messenger.type}")
+        routes = [self.route] if self.route else []
+        while routes:
+            route = routes.pop()
+            if messenger.type != 'none' and route.channel not in messenger.channels:
+                raise ValueError(f"Route channel '{route.channel}' not found in messenger channels")
+            if route.chain is not None and route.chain not in messenger.chains:
+                raise ValueError(f"Route chain '{route.chain}' not found in messenger chains")
+            for expression in route.matchers:
+                Matcher(expression)
+            routes.extend(route.routes)
+
+        if messenger.type != 'none':
+            ids = [str(user.id) for user in messenger.users.values()]
+            if len(ids) != len(set(ids)):
+                raise ValueError("Each messenger user ID must have a single name")
+            if any(not (group.get('id') if isinstance(group, dict) else getattr(group, 'id', None))
+                   for group in messenger.groups.values()):
+                raise ValueError("Expected provider group definitions with IDs")
+        for user in messenger.admin_users:
+            if user not in messenger.users:
+                raise ValueError(f"Admin user '{user}' not found in users")
+        for name, group in messenger.user_groups.items():
+            for user in group.users:
+                if user not in messenger.users:
+                    raise ValueError(f"Unknown user '{user}' in user group '{name}'")
+
+        targets = {'user': messenger.users, 'user_group': messenger.user_groups, 'group': messenger.groups,
+                   'chain': messenger.chains, 'webhook': self.webhooks}
+        graph = TopologicalSorter()
+        for name, chain in messenger.chains.items():
+            if isinstance(chain, ScheduleChain):
+                steps = [step for entry in chain.schedule for step in entry.steps]
+            elif isinstance(chain, CloudChain):
+                steps = chain.default_steps
+            elif isinstance(chain, list):
+                steps = chain
+            else:
+                continue  # UI shifts live in storage
+            for step in steps:
+                validate_step(step)
+                kind, value = step.get_type_and_value()
+                if kind != 'wait' and value not in targets[kind]:
+                    raise ValueError(f"Unknown {kind} '{value}' in chain '{name}'")
+                if kind == 'chain':
+                    if isinstance(messenger.chains[value], dict):
+                        raise ValueError("UI chains can only be selected by a route")
+                    graph.add(name, value)
+        graph.prepare()  # reject cycles before expanding nested chains
         return self
-
-    @model_validator(mode='after')
-    def validate_route_channel_exists(self):
-        """Validate that route channels exist in messenger channels"""
-
-        def validate_route_channels(route_config):
-            if route_config.channel not in self.messenger.channels:
-                raise ValueError(f"Route channel '{route_config.channel}' not found in messenger channels")
-
-            if route_config.routes:
-                for nested_route in route_config.routes:
-                    validate_route_channels(nested_route)
-
-        if self.messenger.type != 'none':
-            validate_route_channels(self.route)
-        return self
-
-    @model_validator(mode='after')
-    def validate_route_chain_exists(self):
-        """Validate that route chains exist in messenger chains"""
-        if not self.messenger.chains:
-            return self
-
-        chains = self.messenger.chains
-
-        def validate_route_chain(route_config: RouteConfig):
-            if route_config.chain and route_config.chain not in chains:
-                raise ValueError(f"Route chain '{route_config.chain}' not found in messenger chains")
-
-            if route_config.routes:
-                for nested_route in route_config.routes:
-                    validate_route_chain(nested_route)
-
-        if self.route is not None:
-            validate_route_chain(self.route)
-        return self
-
-
-# Update forward references
-RouteConfig.model_rebuild()
 
 
 def validate_config(config_dict: dict) -> ImpulseConfig:
-    """
-    Validate configuration dictionary using Pydantic models.
-    
-    Args:
-        config_dict: Dictionary containing configuration data
-        
-    Returns:
-        ImpulseConfig: Validated configuration object
-        
-    Raises:
-        pydantic.ValidationError: If validation fails
-    """
-    return ImpulseConfig(**config_dict)
+    return ImpulseConfig.model_validate(config_dict)

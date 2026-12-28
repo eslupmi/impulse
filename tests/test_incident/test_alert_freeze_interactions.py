@@ -56,7 +56,7 @@ def clock(monkeypatch):
 
 @pytest.fixture
 def runtime(monkeypatch, clock):
-    config = SimpleNamespace(incident=SimpleNamespace(
+    config = SimpleNamespace(channel_manager=Mock(get_channel_name_by_id=Mock(return_value=None)), incident=SimpleNamespace(
         timeouts={'firing': '5m', 'unknown': '5m', 'resolved': '10m', 'closed': '1h'},
         notifications=SimpleNamespace(new_firing=False, partial_resolved=False, status_update=False),
     ))

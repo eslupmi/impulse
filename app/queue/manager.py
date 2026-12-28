@@ -24,6 +24,7 @@ class AsyncQueueManager:
         self.incidents = incidents
         self.inhibition_manager = inhibition_manager
         self.maintenance_manager = maintenance_manager
+        self.user_update_handler = UserUpdateHandler(self.queue, application, self.incidents)
         self._init_handlers(application, webhooks, route_)
         self._running = False
         self._task = None
@@ -48,7 +49,7 @@ class AsyncQueueManager:
         self.unfreeze_handler = UnfreezeHandler(
             self.queue, application, self.incidents, self.maintenance_manager,
         )
-        self.user_update_handler = UserUpdateHandler(self.queue, application, self.incidents)
+        self.user_update_handler.app = application
 
     def reload_runtime(self, application, webhooks, route_):
         logger.info("Reloading queue runtime")
@@ -121,7 +122,8 @@ class AsyncQueueManager:
             elif type_ == QueueItemType.MAINTENANCE_END:
                 await self.handle_maintenance_end(identifier)
             elif type_ == QueueItemType.UPDATE_USER:
-                await self.handle_user_update(identifier)
+                # A slow profile API must not stall alerts or incident timers.
+                self.application.track_async_task(asyncio.create_task(self.handle_user_update(identifier)))
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error handling queue item {type_}", extra={'error': repr(e)})
         

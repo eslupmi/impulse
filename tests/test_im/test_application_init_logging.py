@@ -41,7 +41,7 @@ class TestApplicationInitLogging:
         mock_http.get = AsyncMock(return_value=auth_response)
 
         with patch.object(slack_app, '_setup_http', return_value=mock_http), \
-                patch.object(slack_app, '_generate_users', new=AsyncMock(side_effect=ValueError('bad users config'))), \
+                patch('app.im.application.get_user_store', side_effect=ValueError('bad users config')), \
                 patch('app.im.messenger_init.logger') as mock_logger:
             with pytest.raises(ValueError, match='bad users config'):
                 await slack_app.initialize_async()
@@ -63,11 +63,7 @@ class TestApplicationInitLogging:
         mock_http.get = AsyncMock(return_value=auth_response)
 
         with patch.object(slack_app, '_setup_http', return_value=mock_http), \
-                patch.object(
-                    slack_app,
-                    '_generate_users',
-                    new=AsyncMock(side_effect=aiohttp.ClientConnectionError('connection failed')),
-                ), \
+                patch('app.im.application.get_user_store', side_effect=aiohttp.ClientConnectionError('connection failed')), \
                 patch('app.im.messenger_init.logger') as mock_logger:
             with pytest.raises(aiohttp.ClientConnectionError):
                 await slack_app.initialize_async()

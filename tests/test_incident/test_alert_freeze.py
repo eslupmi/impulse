@@ -67,6 +67,7 @@ def no_dump():
 def config():
     config = Mock()
     config.incident.timeouts = TIMEOUTS
+    config.channel_manager.get_channel_name_by_id.return_value = None
     config.incident.notifications.new_firing = False
     config.incident.notifications.partial_resolved = False
     with patch('app.incident.incident.get_config', return_value=config), \

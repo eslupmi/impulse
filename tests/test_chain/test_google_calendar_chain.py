@@ -78,13 +78,35 @@ def sample_calendar_events():
     ]
 
 
+def test_reconfigure_keeps_cached_shifts_and_replaces_default(
+    monkeypatch, mock_app_config, mock_service_account_credentials, sample_calendar_event, tmp_path,
+):
+    key = tmp_path / 'key.json'
+    key.write_text(json.dumps(mock_service_account_credentials))
+    mock_app_config.provider_service_account_file = str(key)
+    monkeypatch.setattr('app.im.chain.google_calendar_chain.get_environment_config', lambda: mock_app_config)
+    config = CloudChain(type='cloud', provider='google', calendar_id='calendar', default_steps=[{'wait': '1h'}])
+    with patch.object(GoogleCalendarChain, '_make_api_request', side_effect=AssertionError('unexpected network')):
+        active = GoogleCalendarChain('ops', config, registries={'users': {'test_user': {}}})
+        assert active.schedule[0].steps == config.default_steps
+        active._update_schedule([sample_calendar_event])
+        shift = active.schedule[0]
+        config.default_steps = [SimpleChainStep(wait='10m')]
+        replacement = GoogleCalendarChain('ops', config, registries={'users': {'bob': {}}})
+        active.reconfigure(replacement)
+        assert active.schedule[0] is shift
+        assert active.schedule[1].steps == config.default_steps
+        assert active._registries == replacement._registries
+        assert active._sync_task is None
+        active.cleanup()
+
+
 class TestGoogleCalendarChainInit:
     """Test cases for GoogleCalendarChain initialization."""
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_init_success(self, mock_fetch, mock_file, mock_get_config,
+    def test_init_success(self, mock_file, mock_get_config,
                           mock_config, mock_app_config, mock_service_account_credentials):
         """Test successful initialization."""
         mock_get_config.return_value = mock_app_config
@@ -100,8 +122,7 @@ class TestGoogleCalendarChainInit:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_init_missing_calendar_id(self, mock_fetch, mock_file, mock_get_config,
+    def test_init_missing_calendar_id(self, mock_file, mock_get_config,
                                       mock_app_config, mock_service_account_credentials):
         """Test initialization with missing calendar_id."""
         mock_get_config.return_value = mock_app_config
@@ -115,8 +136,7 @@ class TestGoogleCalendarChainInit:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', side_effect=FileNotFoundError)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_init_missing_credentials_file(self, mock_fetch, mock_file, mock_get_config,
+    def test_init_missing_credentials_file(self, mock_file, mock_get_config,
                                            mock_config, mock_app_config):
         """Test initialization with missing credentials file."""
         mock_get_config.return_value = mock_app_config
@@ -126,8 +146,7 @@ class TestGoogleCalendarChainInit:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_init_invalid_credentials_missing_field(self, mock_fetch, mock_file, mock_get_config,
+    def test_init_invalid_credentials_missing_field(self, mock_file, mock_get_config,
                                                     mock_config, mock_app_config):
         """Test initialization with invalid credentials (missing required field)."""
         mock_get_config.return_value = mock_app_config
@@ -228,7 +247,7 @@ class TestGoogleCalendarChainConvertEvent:
         """Test converting basic calendar event to matcher."""
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -252,7 +271,7 @@ class TestGoogleCalendarChainConvertEvent:
         """Test converting event with steps in description."""
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -282,7 +301,7 @@ class TestGoogleCalendarChainConvertEvent:
 
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -310,7 +329,7 @@ class TestGoogleCalendarChainConvertEvent:
 
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -338,7 +357,7 @@ class TestGoogleCalendarChainConvertEvent:
 
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -367,7 +386,7 @@ class TestGoogleCalendarChainConvertEvent:
 
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -388,8 +407,7 @@ class TestGoogleCalendarChainUpdateSchedule:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_update_schedule_empty_events(self, mock_fetch, mock_file, mock_get_config,
+    def test_update_schedule_empty_events(self, mock_file, mock_get_config,
                                           mock_config, mock_app_config, mock_service_account_credentials):
         """Test updating schedule with empty events list."""
         mock_get_config.return_value = mock_app_config
@@ -404,8 +422,7 @@ class TestGoogleCalendarChainUpdateSchedule:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_update_schedule_with_events(self, mock_fetch, mock_file, mock_get_config,
+    def test_update_schedule_with_events(self, mock_file, mock_get_config,
                                          mock_config, mock_app_config, mock_service_account_credentials,
                                          sample_calendar_events):
         """Test updating schedule with events."""
@@ -421,8 +438,7 @@ class TestGoogleCalendarChainUpdateSchedule:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_update_schedule_with_default_steps(self, mock_fetch, mock_file, mock_get_config,
+    def test_update_schedule_with_default_steps(self, mock_file, mock_get_config,
                                                 mock_config, mock_app_config, mock_service_account_credentials,
                                                 sample_calendar_events):
         """Test updating schedule with default steps."""
@@ -447,8 +463,7 @@ class TestGoogleCalendarChainAPIRequests:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_make_api_request_success(self, mock_fetch, mock_file, mock_get_config,
+    def test_make_api_request_success(self, mock_file, mock_get_config,
                                       mock_config, mock_app_config, mock_service_account_credentials):
         """Test successful API request."""
         mock_get_config.return_value = mock_app_config
@@ -469,8 +484,7 @@ class TestGoogleCalendarChainAPIRequests:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_make_api_request_failure(self, mock_fetch, mock_file, mock_get_config,
+    def test_make_api_request_failure(self, mock_file, mock_get_config,
                                       mock_config, mock_app_config, mock_service_account_credentials):
         """Test failed API request."""
         mock_get_config.return_value = mock_app_config
@@ -492,9 +506,8 @@ class TestGoogleCalendarChainAccessToken:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
     @patch('jwt.encode')
-    def test_get_access_token_new_token(self, mock_jwt, mock_fetch, mock_file, mock_get_config,
+    def test_get_access_token_new_token(self, mock_jwt, mock_file, mock_get_config,
                                         mock_config, mock_app_config, mock_service_account_credentials):
         """Test getting new access token."""
         mock_get_config.return_value = mock_app_config
@@ -520,8 +533,7 @@ class TestGoogleCalendarChainAccessToken:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_access_token_cached(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_access_token_cached(self, mock_file, mock_get_config,
                                      mock_config, mock_app_config, mock_service_account_credentials):
         """Test getting cached access token."""
         mock_get_config.return_value = mock_app_config
@@ -541,8 +553,7 @@ class TestGoogleCalendarChainAccessToken:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_access_token_expired(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_access_token_expired(self, mock_file, mock_get_config,
                                       mock_config, mock_app_config, mock_service_account_credentials):
         """Test getting new token when cached token is expired."""
         mock_get_config.return_value = mock_app_config
@@ -575,8 +586,7 @@ class TestGoogleCalendarChainSync:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_cleanup(self, mock_fetch, mock_file, mock_get_config,
+    def test_cleanup(self, mock_file, mock_get_config,
                      mock_config, mock_app_config, mock_service_account_credentials):
         """Test cleanup method."""
         mock_get_config.return_value = mock_app_config
@@ -596,8 +606,7 @@ class TestGoogleCalendarChainTimezone:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_update_timezone(self, mock_fetch, mock_file, mock_get_config,
+    def test_update_timezone(self, mock_file, mock_get_config,
                              mock_config, mock_app_config, mock_service_account_credentials):
         """Test updating timezone."""
         mock_get_config.return_value = mock_app_config
@@ -614,8 +623,7 @@ class TestGoogleCalendarChainTimezone:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_calendar_timezone_success(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_calendar_timezone_success(self, mock_file, mock_get_config,
                                            mock_config, mock_app_config, mock_service_account_credentials):
         """Test getting calendar timezone successfully."""
         mock_get_config.return_value = mock_app_config
@@ -634,8 +642,7 @@ class TestGoogleCalendarChainTimezone:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_calendar_timezone_failure(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_calendar_timezone_failure(self, mock_file, mock_get_config,
                                            mock_config, mock_app_config, mock_service_account_credentials):
         """Test getting calendar timezone with failure."""
         mock_get_config.return_value = mock_app_config
@@ -660,8 +667,7 @@ class TestGoogleCalendarChainFetchEvents:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_fetch_events_success(self, mock_fetch, mock_file, mock_get_config,
+    def test_fetch_events_success(self, mock_file, mock_get_config,
                                   mock_config, mock_app_config, mock_service_account_credentials,
                                   sample_calendar_events):
         """Test fetching events successfully."""
@@ -683,8 +689,7 @@ class TestGoogleCalendarChainFetchEvents:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_fetch_events_failure(self, mock_fetch, mock_file, mock_get_config,
+    def test_fetch_events_failure(self, mock_file, mock_get_config,
                                   mock_config, mock_app_config, mock_service_account_credentials):
         """Test fetching events with failure."""
         mock_get_config.return_value = mock_app_config
@@ -698,15 +703,12 @@ class TestGoogleCalendarChainFetchEvents:
         chain._get_access_token = Mock(return_value='test_token')
         chain._make_api_request = Mock(side_effect=requests.exceptions.RequestException("API Error"))
 
-        events = chain._fetch_events()
-
-        # Should return empty list on failure
-        assert events == []
+        with pytest.raises(requests.exceptions.RequestException):
+            chain._fetch_events()
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_fetch_events_no_items(self, mock_fetch, mock_file, mock_get_config,
+    def test_fetch_events_no_items(self, mock_file, mock_get_config,
                                    mock_config, mock_app_config, mock_service_account_credentials):
         """Test fetching events when no items returned."""
         mock_get_config.return_value = mock_app_config
@@ -750,7 +752,7 @@ class TestGoogleCalendarChainEdgeCases:
 
         with patch('app.im.chain.google_calendar_chain.get_environment_config'):
             with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._load_credentials'):
-                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data'):
+                with patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._get_calendar_timezone'):
                     chain = GoogleCalendarChain.__new__(GoogleCalendarChain)
                     chain.name = "test"
                     chain._registries = {
@@ -772,8 +774,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_make_api_request_with_response_text(self, mock_fetch, mock_file, mock_get_config,
+    def test_make_api_request_with_response_text(self, mock_file, mock_get_config,
                                                  mock_config, mock_app_config, mock_service_account_credentials):
         """Test API request with response text in exception."""
         mock_get_config.return_value = mock_app_config
@@ -800,8 +801,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_update_timezone_same_timezone(self, mock_fetch, mock_file, mock_get_config,
+    def test_update_timezone_same_timezone(self, mock_file, mock_get_config,
                                            mock_config, mock_app_config, mock_service_account_credentials):
         """Test updating timezone when timezone is the same."""
         mock_get_config.return_value = mock_app_config
@@ -818,29 +818,20 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    def test_fetch_initial_data_exception(self, mock_file, mock_get_config,
-                                          mock_config, mock_app_config, mock_service_account_credentials):
-        """Test _fetch_initial_data with exception."""
+    def test_construction_does_not_fetch(self, mock_file, mock_get_config,
+                                         mock_config, mock_app_config, mock_service_account_credentials):
         mock_get_config.return_value = mock_app_config
         mock_config.default_steps = []
-
-        with patch('json.load', return_value=mock_service_account_credentials):
+        with patch('json.load', return_value=mock_service_account_credentials), \
+                patch.object(GoogleCalendarChain, '_get_calendar_timezone') as fetch:
             chain = GoogleCalendarChain(name="test_chain", config=mock_config)
-
-        # Mock exception in _fetch_initial_data
-        chain._get_calendar_timezone = Mock(side_effect=Exception("Timezone error"))
-
-        with patch('app.im.chain.google_calendar_chain.logger') as mock_logger:
-            chain._fetch_initial_data()
-
-            # Should log error and initialize with empty schedule
-            mock_logger.error.assert_called_once()
-            assert chain.schedule == []
+        fetch.assert_not_called()
+        assert chain.schedule == []
+        chain.cleanup()
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_start_sync_no_event_loop(self, mock_fetch, mock_file, mock_get_config,
+    def test_start_sync_no_event_loop(self, mock_file, mock_get_config,
                                       mock_config, mock_app_config, mock_service_account_credentials):
         """Test start_sync when no event loop is running."""
         mock_get_config.return_value = mock_app_config
@@ -863,8 +854,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_start_sync_runtime_error(self, mock_fetch, mock_file, mock_get_config,
+    def test_start_sync_runtime_error(self, mock_file, mock_get_config,
                                       mock_config, mock_app_config, mock_service_account_credentials):
         """Test start_sync with RuntimeError."""
         mock_get_config.return_value = mock_app_config
@@ -883,8 +873,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_stop_sync_with_task(self, mock_fetch, mock_file, mock_get_config,
+    def test_stop_sync_with_task(self, mock_file, mock_get_config,
                                  mock_config, mock_app_config, mock_service_account_credentials):
         """Test stop_sync when sync task exists."""
         mock_get_config.return_value = mock_app_config
@@ -906,8 +895,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_access_token_jwt_error(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_access_token_jwt_error(self, mock_file, mock_get_config,
                                         mock_config, mock_app_config, mock_service_account_credentials):
         """Test get_access_token with JWT error."""
         mock_get_config.return_value = mock_app_config
@@ -927,8 +915,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_access_token_request_error_with_response(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_access_token_request_error_with_response(self, mock_file, mock_get_config,
                                                           mock_config, mock_app_config,
                                                           mock_service_account_credentials):
         """Test get_access_token with request error that has response."""
@@ -957,8 +944,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_get_access_token_key_error(self, mock_fetch, mock_file, mock_get_config,
+    def test_get_access_token_key_error(self, mock_file, mock_get_config,
                                         mock_config, mock_app_config, mock_service_account_credentials):
         """Test get_access_token with KeyError."""
         mock_get_config.return_value = mock_app_config
@@ -981,8 +967,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_sync_calendar_exception_handling(self, mock_fetch, mock_file, mock_get_config,
+    def test_sync_calendar_exception_handling(self, mock_file, mock_get_config,
                                               mock_config, mock_app_config, mock_service_account_credentials):
         """Test _sync_calendar exception handling."""
         mock_get_config.return_value = mock_app_config
@@ -1013,8 +998,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_parse_steps_memory_error(self, mock_fetch, mock_file, mock_get_config,
+    def test_parse_steps_memory_error(self, mock_file, mock_get_config,
                                       mock_config, mock_app_config, mock_service_account_credentials):
         """Test parsing steps with MemoryError."""
         description = "- user: test_user"
@@ -1028,8 +1012,7 @@ class TestGoogleCalendarChainAdditionalCoverage:
 
     @patch('app.im.chain.google_calendar_chain.get_environment_config')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('app.im.chain.google_calendar_chain.GoogleCalendarChain._fetch_initial_data')
-    def test_parse_steps_general_exception(self, mock_fetch, mock_file, mock_get_config,
+    def test_parse_steps_general_exception(self, mock_file, mock_get_config,
                                            mock_config, mock_app_config, mock_service_account_credentials):
         """Test parsing steps with general exception."""
         description = "- user: test_user"

@@ -59,6 +59,10 @@ class UserAuthenticationManager:
 
         self._states: dict[str, AuthState] = {}
 
+    def replace_users(self, users: dict[str, AuthUser]) -> None:
+        self._configured_users = users
+        self.allowed_user_ids = set(users)
+
     def start_auth(self, next_path: str | None = None) -> RedirectResponse:
         safe_next_path = self._normalize_next_path(next_path)
         if not self.provider.is_supported():
@@ -141,7 +145,7 @@ class UserAuthenticationManager:
 
     def get_current_user(self, session_id: str | None = None) -> dict:
         session = self._get_session(session_id)
-        if not session:
+        if not session or str(session.user_id) not in self.allowed_user_ids:
             return {"authenticated": False}
         auth_user = self._resolve_user(session.user_id)
         user_data = self._enrich_from_user_store(auth_user)

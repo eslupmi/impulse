@@ -4,6 +4,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
+from app.config.environment import get_environment_config
 from app.config.validation import ImpulseConfig, validate_config
 
 
@@ -18,7 +19,7 @@ class ConfigValidationError(Exception):
 def load_and_validate_config(config_path: str | None = None) -> tuple[ImpulseConfig, dict[str, Any]]:
     # Determine config path
     if config_path is None:
-        config_path = os.getenv('CONFIG_PATH', './') + '/impulse.yml'
+        config_path = get_environment_config().config_file_path
     
     # Check if file exists
     if not os.path.exists(config_path):
@@ -27,7 +28,7 @@ def load_and_validate_config(config_path: str | None = None) -> tuple[ImpulseCon
     # Load YAML file
     try:
         with open(config_path, 'r', encoding='utf-8') as file:
-            raw_config = yaml.safe_load(file)
+            raw_config = yaml.load(file, Loader=yaml.CSafeLoader)
     except yaml.YAMLError as e:
         raise ConfigValidationError(f"YAML parsing failed: {e}")
     except OSError as e:

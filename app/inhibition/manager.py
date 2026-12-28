@@ -34,41 +34,49 @@ class InhibitionManager:
         self.application = application
         self.queue = queue
         self.maintenance_manager: MaintenanceManager | None = None
-        self._init_rules(rules)
+        self.rules: list[InhibitionRule] = [
+            InhibitionRule(
+                source_matchers=rule.source_matchers,
+                target_matchers=rule.target_matchers,
+                equal_labels=rule.equal
+            )
+            for rule in rules
+        ]
+        self.sources: dict[int, set[str]] = {i: set() for i in range(len(self.rules))}
+        self.targets: dict[int, set[str]] = {i: set() for i in range(len(self.rules))}
 
     def attach_maintenance_manager(self, maintenance_manager: 'MaintenanceManager'):
         self.maintenance_manager = maintenance_manager
     
     async def handle_closed(self, incident: 'Incident'):
-        if not self.rules:
-            return
-        
-        for rule_idx in range(len(self.rules)):
-            if incident.uniq_id in self.sources[rule_idx]:
-                await self._cleanup_source(incident)
-                self.sources[rule_idx].discard(incident.uniq_id)
-            
-            if incident.uniq_id in self.targets[rule_idx] and not incident.is_frozen:
-                self.targets[rule_idx].discard(incident.uniq_id)
-    
+        await self.handle_resolved(incident)
+        for ids in self.sources.values():
+            ids.discard(incident.uniq_id)
+        if not incident.is_frozen:
+            for ids in self.targets.values():
+                ids.discard(incident.uniq_id)
+
     async def handle_resolved(self, incident: 'Incident'):
-        if any(incident.uniq_id in sources for sources in self.sources.values()):
+        # Links outlive the rule that created them, including across a reload.
+        if incident.childs:
             await self._cleanup_source(incident)
 
     async def process_incident(self, incident: 'Incident'):
         changed_targets: dict[str, Incident] = {}
         refresh_source = False
+        # An in-flight operation must use the indexes belonging to its rules across awaits.
+        sources, targets_by_rule = self.sources, self.targets
         for rule_idx, rule in enumerate(self.rules):
             if rule.is_target(incident):
-                self.targets[rule_idx].add(incident.uniq_id)
+                targets_by_rule[rule_idx].add(incident.uniq_id)
                 targets = await self._freeze_matching_targets(
-                    incident, self.sources[rule_idx], rule, incident_is_target=True,
+                    incident, sources[rule_idx], rule, incident_is_target=True,
                 )
                 changed_targets.update((target.uniq_id, target) for target in targets)
             if rule.is_source(incident):
-                self.sources[rule_idx].add(incident.uniq_id)
+                sources[rule_idx].add(incident.uniq_id)
                 targets = await self._freeze_matching_targets(
-                    incident, self.targets[rule_idx], rule, incident_is_target=False,
+                    incident, targets_by_rule[rule_idx], rule, incident_is_target=False,
                 )
                 changed_targets.update((target.uniq_id, target) for target in targets)
                 if targets and self.application.provider.descriptor.refresh_inhibition_source:
@@ -80,12 +88,10 @@ class InhibitionManager:
         if refresh_source and incident.uniq_id not in changed_targets:
             await self._refresh_message(incident)
 
-    def reload_rules(self, rules: list[InhibitRule]):
-        logger.info("Reloading inhibition rules")
-        self._init_rules(rules)
-        self.restore_from_incidents()
-        logger.info("Inhibition rules reloaded")
-    
+    def replace_rules(self, prepared: 'InhibitionManager'):
+        # In-flight alerts may still hold a reference to this manager.
+        self.rules, self.sources, self.targets = prepared.rules, prepared.sources, prepared.targets
+
     def restore_from_incidents(self):
         if not self.rules:
             return
@@ -238,18 +244,6 @@ class InhibitionManager:
         logger.info("Target frozen by inhibition",
                    extra={'source_uniq_id': source.uniq_id, 'target_uniq_id': target.uniq_id})
         return True
-
-    def _init_rules(self, rules: list[InhibitRule]):
-        self.rules: list[InhibitionRule] = [
-            InhibitionRule(
-                source_matchers=rule.source_matchers,
-                target_matchers=rule.target_matchers,
-                equal_labels=rule.equal
-            )
-            for rule in rules
-        ]
-        self.sources: dict[int, set[str]] = {i: set() for i in range(len(self.rules))}
-        self.targets: dict[int, set[str]] = {i: set() for i in range(len(self.rules))}
 
     def _is_active_inhibition_parent(self, parent_uniq_id: str) -> bool:
         parent = self.incidents.uniq_ids.get(parent_uniq_id)

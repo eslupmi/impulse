@@ -12,7 +12,6 @@ from app.config.environment import get_environment_config
 from app.im.chain.conditions import matches_step
 from app.im.chain.filter_steps import get_step_type_and_value
 from app.im.chain.ui_chains_store import ui_chains_store
-from app.im.channel_manager import ChannelManager
 from app.incident.freeze import MAINTENANCE_PARENT_SENTINEL, FreezeSource
 from app.logging import logger
 from app.queue.constants import QueueItemType
@@ -115,7 +114,7 @@ class Incident:
 
     @property
     def channel_name(self) -> str | None:
-        return ChannelManager().get_channel_name_by_id(self.channel_id)
+        return get_config().channel_manager.get_channel_name_by_id(self.channel_id)
 
     @property
     def frozen_by_maintenance(self) -> bool:

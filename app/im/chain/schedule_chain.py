@@ -50,21 +50,20 @@ class ScheduleChain:
         return []
 
     def _match_shift_window(
-        self, start_day_expr: str, start_day_values: list, start_time: str,
+        self, start_day_expr: str, start_day_values: list, start_time: str | None,
         duration: str | None, current_time: datetime, is_day_match: bool
     ) -> bool | None:
-        duration_ = self._get_duration(duration)
-        if not (start_time and duration_):
+        if not (start_time and duration):
             return None
         if is_day_match:
-            return self._within_shift_time(start_time, duration_, current_time)
-        shift_start, shift_end = self._get_shift_time(start_time, duration_, current_time)
+            return self._within_shift_time(start_time, duration, current_time)
+        shift_start, shift_end = self._get_shift_time(start_time, duration, current_time)
         days_difference = self.calculate_days_difference(shift_start, shift_end)
         if days_difference < 1:
             return False
         for i in range(days_difference + 1):
             check_time = current_time - timedelta(days=i)
-            if self._match_day_condition(start_day_expr, start_day_values, check_time) and self._within_shift_time(start_time, duration_, check_time):
+            if self._match_day_condition(start_day_expr, start_day_values, check_time) and self._within_shift_time(start_time, duration, check_time):
                 return True
         return False
 
@@ -120,15 +119,6 @@ class ScheduleChain:
         """
         shift_start, shift_end = self._get_shift_time(start_time, duration, current_time)
         return shift_start <= datetime.now(self.tz) < shift_end
-
-    @staticmethod
-    def _get_duration(duration: str | None) -> str | None:
-        """
-        Get the duration from the condition.
-        """
-        if duration:
-            return duration
-        return None
 
     @staticmethod
     def _get_shift_time(start_time: str, duration: str, current_time: datetime) -> tuple[datetime, datetime]:

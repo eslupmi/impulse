@@ -1,9 +1,10 @@
 
 
 import os
+from collections.abc import Mapping
 from types import MappingProxyType
 
-from app.config.environment import EnvironmentConfig, get_environment_config
+from app.config.environment import get_environment_config
 from app.config.validation import TaskManagementConfig
 from app.im.application import Application
 from app.im.registry import get_provider_registry
@@ -13,69 +14,30 @@ from app.logging import logger
 from messenger_api import BaseApplicationConfig
 
 
-def create_task_management_integration(
-    task_management_config: TaskManagementConfig,
-    env_config: EnvironmentConfig
-) -> JiraIntegration:
-    """
-    Create and configure JiraIntegration instance.
-    
-    Args:
-        task_management_config: Task management configuration
-        env_config: Environment configuration with Jira credentials
-        
-    Returns:
-        Configured JiraIntegration instance
-    """
-    jira_client = JiraClient(
-        base_url=env_config.jira_base_url,
-        user_email=env_config.jira_user_email,
-        api_token=env_config.jira_api_token
-    )
-    
-    return JiraIntegration(jira_client, tm_type=task_management_config.type.value)
-
-
 def get_application(app_config: BaseApplicationConfig, channels, default_channel,
                    task_management_config: TaskManagementConfig | None = None,
-                   webhooks=None):
+                   webhooks=None, previous: Application | None = None):
     registration = get_provider_registry().resolve(app_config.type)
-    environment = dict(os.environ)
-    override = get_environment_config().dev_messenger_custom_address
-    if override:
-        environment['DEV_MESSENGER_CUSTOM_ADDRESS'] = override
-    provider = registration.factory(app_config, MappingProxyType(environment))
-    messenger = Application(
-        app_config, channels, default_channel, webhooks=webhooks, provider=provider,
-    )
-
+    env = get_environment_config()
+    secrets: Mapping[str, str]
+    if previous is None:
+        environment = dict(os.environ)
+        if env.dev_messenger_custom_address:
+            environment['DEV_MESSENGER_CUSTOM_ADDRESS'] = env.dev_messenger_custom_address
+        secrets = MappingProxyType(environment)
+    else:
+        secrets = previous.provider_secrets
+    provider = registration.factory(app_config, secrets)
+    messenger = Application(app_config, channels, default_channel, webhooks=webhooks, provider=provider)
+    messenger.provider_secrets = secrets
+    if previous is not None:
+        messenger.jira = previous.jira
     if task_management_config:
-        initialize_task_management_integration(messenger, task_management_config)
-
+        if env.task_management_enabled:
+            if messenger.jira is None:
+                client = JiraClient(env.jira_base_url, env.jira_user_email, env.jira_api_token)
+                messenger.jira = JiraIntegration(client, tm_type=task_management_config.type.value)
+            messenger.task_management_integration = messenger.jira
+        else:
+            logger.warning("Task management is configured but ENVs are not set")
     return messenger
-
-
-def initialize_task_management_integration(
-    messenger: Application,
-    task_management_config: TaskManagementConfig
-) -> None:
-    """
-    Initialize task management integration for the messenger.
-    
-    Args:
-        messenger: Application instance to attach integration to
-        task_management_config: Task management configuration
-    """
-    env_config = get_environment_config()
-    provider = task_management_config.type.value
-    if not env_config.task_management_enabled:
-        logger.warning("Task management is configured but ENVs are not set", extra={'provider': provider})
-        return
-    
-    if task_management_config.type.value == "jira":
-        logger.info("Initializing task management", extra={'provider': provider})
-        messenger.task_management_integration = create_task_management_integration(
-            task_management_config,
-            env_config
-        )
-        logger.info("Task management initialized and ready", extra={'provider': provider})

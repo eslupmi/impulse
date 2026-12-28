@@ -60,8 +60,7 @@ class GoogleCalendarChain(ScheduleChain):
         # Setup retry strategy for requests
         self._setup_session()
 
-        # Fetch initial data
-        self._fetch_initial_data()
+        self._update_schedule([])
 
     ### PRIVATE METHODS ###
 
@@ -80,7 +79,7 @@ class GoogleCalendarChain(ScheduleChain):
     def _make_api_request(self, method: str, url: str, **kwargs) -> dict[str, Any]:
         """Make an API request with proper error handling."""
         try:
-            response = self.session.request(method, url, **kwargs)
+            response = self.session.request(method, url, timeout=30, **kwargs)
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as e:
@@ -95,22 +94,6 @@ class GoogleCalendarChain(ScheduleChain):
             logger.debug(f"Timezone: {new_timezone}", extra={'provider': 'google'})
             self.timezone = new_timezone
             self.tz = ZoneInfo(new_timezone)
-
-    def _fetch_initial_data(self) -> None:
-        """Fetch initial calendar data synchronously."""
-        try:
-            # First sync the timezone
-            calendar_timezone = self._get_calendar_timezone()
-            self._update_timezone(calendar_timezone)
-
-            # Then sync events
-            events = self._fetch_events()
-            self._update_schedule(events)
-            logger.debug(f"Initial sync: {len(events)} events", extra={'provider': 'google'})
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Initial sync failed: {e}", extra={'provider': 'google'})
-            # Initialize with empty schedule if sync fails
-            self.schedule = []
 
     def _update_schedule(self, events: list[dict[str, Any]]) -> None:
         """Update the schedule with new events."""
@@ -127,6 +110,13 @@ class GoogleCalendarChain(ScheduleChain):
 
         self.schedule = matchers
         self._last_sync_time = datetime.datetime.now(datetime.UTC)
+
+    def reconfigure(self, replacement: 'GoogleCalendarChain') -> None:
+        """Keep the active sync and cached shifts for an unchanged calendar."""
+        self._registries = replacement._registries
+        self.default_steps = replacement.default_steps
+        self.schedule = [entry for entry in self.schedule if entry.matcher] + replacement.schedule
+        replacement.cleanup()
 
     def start_sync(self) -> None:
         """Start the sync task in the background."""
@@ -201,7 +191,7 @@ class GoogleCalendarChain(ScheduleChain):
 
             # Request the access token with proper headers
             response = self.session.post(
-                self.credentials['token_uri'],
+                self.credentials['token_uri'], timeout=30,
                 data={
                     'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
                     'assertion': signed_jwt
@@ -249,30 +239,26 @@ class GoogleCalendarChain(ScheduleChain):
 
     def _fetch_events(self) -> list[dict[str, Any]]:
         """Fetch events from Google Calendar with retry logic."""
-        try:
-            token = self._get_access_token()
+        token = self._get_access_token()
 
-            date_from = datetime.datetime.now(datetime.UTC)
-            date_to = date_from + datetime.timedelta(days=self._env_config.provider_days_to_sync)
+        date_from = datetime.datetime.now(datetime.UTC)
+        date_to = date_from + datetime.timedelta(days=self._env_config.provider_days_to_sync)
 
-            params = {
-                'timeMin': date_from.isoformat().replace(self._UTC_OFFSET, self._Z_TIMEZONE),
-                'timeMax': date_to.isoformat().replace(self._UTC_OFFSET, self._Z_TIMEZONE),
-                'maxResults': self._env_config.provider_max_events,
-                'singleEvents': 'true',
-                'orderBy': 'startTime'
-            }
+        params = {
+            'timeMin': date_from.isoformat().replace(self._UTC_OFFSET, self._Z_TIMEZONE),
+            'timeMax': date_to.isoformat().replace(self._UTC_OFFSET, self._Z_TIMEZONE),
+            'maxResults': self._env_config.provider_max_events,
+            'singleEvents': 'true',
+            'orderBy': 'startTime'
+        }
 
-            headers = {
-                'Authorization': f'Bearer {token}'
-            }
+        headers = {
+            'Authorization': f'Bearer {token}'
+        }
 
-            url = f'https://www.googleapis.com/calendar/v3/calendars/{self.calendar_id}/events'
-            data = self._make_api_request('GET', url, headers=headers, params=params)
-            return data.get('items', [])
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Events fetch failed: {e}", extra={'provider': 'google'})
-            return []
+        url = f'https://www.googleapis.com/calendar/v3/calendars/{self.calendar_id}/events'
+        data = self._make_api_request('GET', url, headers=headers, params=params)
+        return data.get('items', [])
 
     @staticmethod
     def _parse_steps_from_description(description: str | None) -> list[dict[str, str]]:
@@ -345,10 +331,10 @@ class GoogleCalendarChain(ScheduleChain):
         """Periodically sync calendar events with error recovery."""
         while True:
             try:
-                calendar_timezone = self._get_calendar_timezone()
+                calendar_timezone = await asyncio.to_thread(self._get_calendar_timezone)
                 self._update_timezone(calendar_timezone)
 
-                events = self._fetch_events()
+                events = await asyncio.to_thread(self._fetch_events)
                 self._update_schedule(events)
                 logger.debug(f"Synced {len(events)} events", extra={'provider': 'google'})
 

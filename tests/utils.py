@@ -336,6 +336,7 @@ def create_mock_config(
 
     mock_config = Mock()
     mock_config.incidents_path = incidents_path
+    mock_config.channel_manager.get_channel_name_by_id.return_value = None
     mock_config.INCIDENT_ACTUAL_VERSION = "v3.7.0"
 
     # Mock incident config
@@ -888,7 +889,7 @@ def create_slack_config_data(
         Slack configuration data dictionary
     """
     if admin_users is None:
-        admin_users = ["admin1", "admin2"]
+        admin_users = ["admin1"]
     if channels is None:
         channels = {"default": {"id": "C123456789"}}
     if users is None:
@@ -910,7 +911,6 @@ def create_slack_config_data(
         },
         "route": {
             "channel": "default",
-            "chain": "test_chain",
             "routes": [],
             "matchers": []
         },
@@ -962,7 +962,6 @@ def create_mattermost_config_data(
         },
         "route": {
             "channel": "default",
-            "chain": "test_chain",
             "routes": [],
             "matchers": []
         },
@@ -1008,7 +1007,6 @@ def create_telegram_config_data(
         },
         "route": {
             "channel": "default",
-            "chain": "test_chain",
             "routes": [],
             "matchers": []
         },

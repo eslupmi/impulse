@@ -36,7 +36,7 @@ class TestChainFactory:
                 result = ChainFactory._create_chain("test_chain", config, _EMPTY_REGS)
 
             mock_google_chain.assert_called_once_with("test_chain", config, registries=_EMPTY_REGS)
-            mock_instance.start_sync.assert_called_once()
+            mock_instance.start_sync.assert_not_called()
             assert result == mock_instance
 
     def test_create_chain_with_google_calendar_chain_type_not_google_provider(self):
@@ -86,8 +86,8 @@ class TestChainFactory:
                 with pytest.raises(Exception, match="Google Calendar chain error"):
                     ChainFactory._create_chain("test_chain", config, _EMPTY_REGS)
 
-    def test_create_chain_with_google_calendar_chain_starts_sync(self):
-        """Google calendar chains always start sync after construction."""
+    def test_create_chain_with_google_calendar_chain_defers_sync(self):
+        """Google calendar chains wait for the runtime to commit before syncing."""
         from messenger_api.schema import CloudChain
         config = Mock()
         config.type = ChainType.CLOUD
@@ -101,7 +101,7 @@ class TestChainFactory:
             with patch('app.im.chain.chain_factory.isinstance', side_effect=lambda o, t: t is CloudChain):
                 result = ChainFactory._create_chain("test_chain", config, _EMPTY_REGS)
 
-        mock_instance.start_sync.assert_called_once()
+        mock_instance.start_sync.assert_not_called()
         assert result == mock_instance
 
     def test_create_chain_with_basic_chain_type(self):
@@ -118,20 +118,10 @@ class TestChainFactory:
             mock_chain.assert_called_once_with("test_chain", config)
             assert result == mock_instance
 
-    def test_create_chain_filters_undeclared_steps(self):
-        config = [
-            SimpleChainStep(user="user1"),
-            SimpleChainStep(wait="1m"),
-            SimpleChainStep(user="ghost"),
-        ]
-        regs = {**_EMPTY_REGS, 'users': {'user1': {}}}
-
-        result = ChainFactory._create_chain("test_chain", config, regs)
-
-        assert [s.get_type_and_value() for s in result.steps] == [
-            ('user', 'user1'),
-            ('wait', '1m'),
-        ]
+    def test_create_chain_preserves_validated_steps(self):
+        steps = [SimpleChainStep(user="alice"), SimpleChainStep(wait="1m")]
+        result = ChainFactory._create_chain("oncall", steps, _EMPTY_REGS)
+        assert result.steps == steps
 
     def test_create_chain_with_basic_chain_exception(self):
         """Test _create_chain with basic chain creation exception."""
@@ -216,9 +206,7 @@ class TestChainFactory:
                 result = ChainFactory.generate(chains_dict)
 
                 mock_logger.info.assert_called_once_with('Creating chains')
-                mock_logger.warning.assert_called_once_with(
-                    "Skipping chain 'test_chain' because it is handled outside runtime chain creation"
-                )
+                mock_logger.warning.assert_not_called()
                 assert result == {}
 
     def test_generate_with_mixed_success_and_failure(self):
@@ -238,9 +226,7 @@ class TestChainFactory:
                 result = ChainFactory.generate(chains_dict)
 
                 mock_logger.info.assert_called_once_with('Creating chains')
-                mock_logger.warning.assert_called_once_with(
-                    "Skipping chain 'chain2' because it is handled outside runtime chain creation"
-                )
+                mock_logger.warning.assert_not_called()
                 assert result == {
                     "chain1": mock_chain1,
                     "chain3": mock_chain3
@@ -297,9 +283,7 @@ class TestChainFactory:
                 result = ChainFactory.generate(chains_dict)
 
                 mock_logger.info.assert_called_once_with('Creating chains')
-                mock_logger.warning.assert_called_once_with(
-                    "Skipping chain 'test_chain' because it is handled outside runtime chain creation"
-                )
+                mock_logger.warning.assert_not_called()
                 assert result == {}
 
     def test_generate_with_empty_chain_config(self):
@@ -358,48 +342,12 @@ class TestChainFactory:
                 assert len(result) == 100
                 assert all(f"chain{i}" in result for i in range(100))
 
-    def test_generate_with_chain_creation_exception(self):
-        """Test generate with chain creation exception."""
-        chains_dict = {
-            "test_chain": Mock()
-        }
-
-        with patch.object(ChainFactory, '_create_chain') as mock_create_chain:
-            mock_create_chain.side_effect = Exception("Chain creation error")
-
-            with patch('app.im.chain.chain_factory.logger') as mock_logger:
-                result = ChainFactory.generate(chains_dict)
-
-                mock_logger.exception.assert_called_once_with("Failed to create chain 'test_chain'")
-                mock_logger.warning.assert_called_once_with(
-                    "Skipping chain 'test_chain' due to creation failure: Chain creation error"
-                )
-                assert result == {}
-
-    def test_generate_with_chain_creation_partial_exception(self):
-        """Test generate with partial chain creation exception."""
-        chains_dict = {
-            "chain1": Mock(),
-            "chain2": Mock(),
-            "chain3": Mock()
-        }
-
-        with patch.object(ChainFactory, '_create_chain') as mock_create_chain:
-            mock_chain1 = Mock()
-            mock_chain3 = Mock()
-            mock_create_chain.side_effect = [mock_chain1, Exception("Chain2 error"), mock_chain3]
-
-            with patch('app.im.chain.chain_factory.logger') as mock_logger:
-                result = ChainFactory.generate(chains_dict)
-
-                mock_logger.exception.assert_called_once_with("Failed to create chain 'chain2'")
-                mock_logger.warning.assert_called_once_with(
-                    "Skipping chain 'chain2' due to creation failure: Chain2 error"
-                )
-                assert result == {
-                    "chain1": mock_chain1,
-                    "chain3": mock_chain3
-                }
+    @pytest.mark.parametrize('before', [0, 1])
+    def test_creation_failure_rejects_whole_candidate(self, before):
+        chains = {f'chain{i}': Mock() for i in range(before + 1)}
+        with patch.object(ChainFactory, '_create_chain', side_effect=[Mock()] * before + [ValueError("bad chain")]):
+            with pytest.raises(ValueError, match='bad chain'):
+                ChainFactory.generate(chains)
 
     def test_generate_passes_registries(self):
         chains_dict = {"c1": [SimpleChainStep(user="alice"), SimpleChainStep(wait="1s")]}

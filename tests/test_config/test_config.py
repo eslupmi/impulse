@@ -1,11 +1,11 @@
 """
 Unit tests for app.config.config module.
 """
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
-from app.config.config import UnifiedConfig, get_config, load_unified_config, reload_config
+from app.config.config import UnifiedConfig, get_config, load_unified_config, publish_config
 from app.config.loader import ConfigValidationError
 
 
@@ -132,81 +132,10 @@ class TestConfigFunctions:
 
         mock_logger.warning.assert_called_once()
 
-    @patch('app.config.config.get_config')
-    @patch('app.config.config.load_unified_config')
-    @patch('app.config.config.logger')
-    def test_reload_config_success(self, mock_logger, mock_load_unified_config, mock_get_config):
-        """Test successful config reload."""
-        current_config = Mock()
-        current_config.messenger.type = 'slack'
-        mock_get_config.return_value = current_config
-
-        mock_new_config = Mock()
-        mock_new_config.messenger.type = 'slack'
-        mock_load_unified_config.return_value = mock_new_config
-
-        result = reload_config()
-
-        assert result is True
-        mock_load_unified_config.assert_called_once_with(exit_on_error=False)
-
-    @patch('app.config.config.get_config')
-    @patch('app.config.config.load_unified_config')
-    @patch('app.config.config.logger')
-    def test_reload_config_type_change(self, mock_logger, mock_load_unified_config, mock_get_config):
-        """Test config reload with messenger type change."""
-        current_config = Mock()
-        current_config.messenger.type = 'slack'
-        mock_get_config.return_value = current_config
-
-        mock_new_config = Mock()
-        mock_new_config.messenger.type = 'mattermost'
-        mock_load_unified_config.return_value = mock_new_config
-
-        result = reload_config()
-
-        assert result is False
-        mock_logger.warning.assert_called_with("Application type changed, keeping current configuration")
-
-    @patch('app.config.config._config')
-    @patch('app.config.config.load_unified_config')
-    @patch('app.config.config.logger')
-    def test_reload_config_validation_error(self, mock_logger, mock_load_unified_config,
-                                            mock_current_config):
-        """Test config reload with validation error."""
-        mock_load_unified_config.side_effect = ConfigValidationError("Validation error")
-
-        result = reload_config()
-
-        assert result is False
-        assert "Config validation failed, keeping current config" in mock_logger.warning.call_args[0][0]
-
-    @patch('app.config.config._config')
-    @patch('app.config.config.load_unified_config')
-    @patch('app.config.config.logger')
-    def test_reload_config_general_error(self, mock_logger, mock_load_unified_config,
-                                         mock_current_config):
-        """Test config reload with general error."""
-        mock_load_unified_config.side_effect = Exception("General error")
-
-        result = reload_config()
-
-        assert result is False
-        assert "Config reload failed, keeping current config" in mock_logger.warning.call_args[0][0]
-
-    @patch('app.config.config.get_config')
-    @patch('app.config.config.load_unified_config')
-    def test_force_reload_config(self, mock_load_unified_config, mock_get_config):
-        """Test force reload config."""
-        current_config = Mock()
-        current_config.messenger.type = 'slack'
-        mock_get_config.return_value = current_config
-
-        mock_new_config = Mock()
-        mock_new_config.messenger.type = 'slack'
-        mock_load_unified_config.return_value = mock_new_config
-
-        result = reload_config()
-
-        mock_load_unified_config.assert_called_once_with(exit_on_error=False)
-        assert result is True
+    @patch('app.config.config._config', None)
+    def test_publication_is_explicit(self, mock_unified_config, mock_impulse_config):
+        publish_config(mock_unified_config)
+        candidate = UnifiedConfig(mock_impulse_config)
+        assert get_config() is mock_unified_config
+        publish_config(candidate)
+        assert get_config() is candidate

@@ -1,74 +1,42 @@
-
-
+from collections.abc import Iterable
 from typing import Any
 
 from app.logging import logger
 
 
 class ChannelManager:
-    """Singleton to manage channel data mapping."""
-    
-    _instance = None
+    """Channel bindings for one validated configuration."""
     
     def __init__(self):
-        if self._initialized:
-            return
-        
-        self._initialized = True
-        self._channels: dict[str, dict] = {}
-    
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._initialized = False
-        return cls._instance
-    
-    def get_channel_name_by_id(self, channel_id: str) -> str | None:
-        channel_data = self._channels.get(channel_id)
-        return channel_data['name'] if channel_data else None
+        self._channels: dict[str | int, str] = {}
+
+    def get_channel_name_by_id(self, channel_id: str | int) -> str | None:
+        return self._channels.get(channel_id)
 
     @staticmethod
-    def _resolve_channel_entry(
-        channel: str,
-        channels_config: dict[str, Any],
-        default_channel: str,
-    ) -> dict:
-        if channel not in channels_config:
-            logger.warning('Channel not defined', extra={'channel': channel})
-            default_channel_obj = channels_config.get(default_channel)
-            if default_channel_obj:
-                return {'id': ChannelManager._get_channel_id(default_channel_obj)}
+    def _resolve_channel_entry(channel, channels_config, default_channel):
+        channel_id = ChannelManager._get_channel_id(channels_config.get(channel))
+        if channel_id is not None:
+            return {'id': channel_id}
+        missing = channel not in channels_config
+        message = 'Channel not defined' if missing else 'Channel has no `id`. Using default channel instead'
+        logger.warning(message, extra={'channel': channel})
+        fallback = ChannelManager._get_channel_id(channels_config.get(default_channel))
+        if fallback is None:
             logger.error('Default channel not found in configuration', extra={'channel': default_channel})
-            return {'id': default_channel}
+            fallback = default_channel if missing else channel
+        return {'id': fallback}
 
-        channel_obj = channels_config[channel]
-        channel_id = ChannelManager._get_channel_id(channel_obj)
-        if channel_id is None:
-            logger.warning('Channel has no `id`. Using default channel instead', extra={'channel': channel})
-            default_channel_obj = channels_config.get(default_channel)
-            if default_channel_obj:
-                return {'id': ChannelManager._get_channel_id(default_channel_obj)}
-            logger.error('Default channel not found in configuration', extra={'channel': default_channel})
-            return {'id': channel}
-
-        return {'id': channel_id}
-
-    def initialize(self, channels_list: list[str], channels_config: dict[str, Any], default_channel: str) -> dict[str, dict]:
+    def initialize(self, channels_list: Iterable[str], channels_config: dict[str, Any], default_channel: str) -> dict[str, dict]:
         logger.debug('Checking all channels defined')
 
         channels_dict = {
             channel: self._resolve_channel_entry(channel, channels_config, default_channel)
-            for channel in channels_list
+            for channel in dict.fromkeys([*channels_config, *channels_list])
         }
         
-        self._channels.clear()
-        for channel_name, channel_data in channels_dict.items():
-            channel_id = channel_data['id']
-            self._channels[channel_id] = {
-                'id': channel_id,
-                'name': channel_name,
-            }
-        
+        # A channel still names open incidents even if its route has been removed.
+        self._channels = {data['id']: name for name, data in channels_dict.items()}
         return channels_dict
 
     ### PRIVATE METHODS ###
