@@ -1,4 +1,4 @@
-import {getBaseUrl} from "./utils.js";
+import {getBaseUrl, showError} from "./utils.js";
 
 let isAuthenticated = false;
 let currentUser = null;
@@ -82,6 +82,13 @@ async function handleLogout() {
 }
 
 async function initAuthControls() {
+    const url = new URL(globalThis.location.href);
+    if (url.searchParams.get("auth_error") === "not_allowed") {
+        showError("Access denied. Your account is not listed in messenger.users.");
+        url.searchParams.delete("auth_error");
+        globalThis.history.replaceState(globalThis.history.state, "", url);
+    }
+
     const {loginBtn, logoutBtn} = getElements();
     if (!loginBtn || !logoutBtn) {
         return;

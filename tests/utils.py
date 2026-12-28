@@ -798,7 +798,6 @@ def create_mock_environment_config(**overrides) -> Mock:
         
     Common overrides:
         slack_bot_token: Slack bot user OAuth token (default: "test-slack-token")
-        slack_verification_token: Slack verification token (default: "test-verification-token")
         mattermost_token: Mattermost access token (default: "test-mattermost-token")
         telegram_token: Telegram bot token (default: "test-telegram-token")
         data_path: Data directory path (default: "test_data")
@@ -808,7 +807,6 @@ def create_mock_environment_config(**overrides) -> Mock:
         provider_max_events: Maximum events to sync (default: 100)
         provider_days_to_sync: Days to sync (default: 7)
         service_account_file: Service account file path (default: "test_service_account.json")
-        cors_origins: CORS allowed origins (default: ["*"])
         http_prefix: HTTP prefix (default: "")
         log_level: Log level (default: "INFO")
         listen_host: Listen host (default: "0.0.0.0")
@@ -825,7 +823,6 @@ def create_mock_environment_config(**overrides) -> Mock:
     # Default values
     defaults = {
         "slack_bot_user_oauth_token": "test-slack-token",
-        "slack_verification_token": "test-verification-token",
         "mattermost_access_token": "test-mattermost-token",
         "data_path": "test_data",
         "config_path": "test_config.yml",
@@ -834,7 +831,6 @@ def create_mock_environment_config(**overrides) -> Mock:
         "provider_max_events": 100,
         "provider_days_to_sync": 7,
         "provider_service_account_file": "test_service_account.json",
-        "cors_allowed_origins": ["*"],
         "http_prefix": "",
         "log_level": "INFO",
         "listen_host": "0.0.0.0",
@@ -849,8 +845,7 @@ def create_mock_environment_config(**overrides) -> Mock:
     param_mapping = {
         "slack_bot_token": "slack_bot_user_oauth_token",
         "mattermost_token": "mattermost_access_token",
-        "service_account_file": "provider_service_account_file",
-        "cors_origins": "cors_allowed_origins"
+        "service_account_file": "provider_service_account_file"
     }
     
     # Apply parameter name mapping
@@ -1043,7 +1038,8 @@ def create_incident_config_data(
             "new_firing": True,
             "partial_resolved": True,
             "status_update": True,
-            "freeze": False
+            "freeze": False,
+            "unfreeze": True
         }
     if timeouts is None:
         timeouts = {
@@ -1519,26 +1515,6 @@ def create_buttons_handler_context_manager(app, payload, incidents, queue,
             _cleanup_all_patches(patches_context)
     
     return test_context()
-
-
-# ============================================================================
-# Slack Application Test Utilities
-# ============================================================================
-
-def create_slack_mock_config(token: str = "valid_token"):
-    """
-    Create a mock environment config for Slack application tests.
-    
-    Args:
-        token: The Slack verification token
-        
-    Returns:
-        Mock environment config object
-    """
-    mock_env_config = Mock()
-    mock_env_config.slack_verification_token = token
-    mock_env_config.slack_bot_user_oauth_token = "test-oauth-token"
-    return mock_env_config
 
 
 # ============================================================================

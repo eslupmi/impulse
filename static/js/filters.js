@@ -27,25 +27,20 @@ function matchLabelValue(labelValue, searchValue, operator) {
 
 function addTableFilterFromParsed(parsedFilter) {
     const {field, operator, value} = parsedFilter;
+    const isRegex = operator === "=~" || operator === "!~";
+
+    if (isRegex && !isValidRegex(value)) {
+        showFilterError(`Invalid regex: ${value}`);
+        return false;
+    }
 
     const columnExists = table.getColumns().some(col => col.getField() === field);
 
     if (!columnExists) {
-        if (operator === "=~" || operator === "!~") {
-            if (!isValidRegex(value)) {
-                showFilterError(`Invalid regex: ${value}`);
-                return false;
-            }
-        }
         table.addFilter(customResponsiveDataFilter, {field, operator, value});
         return true;
     }
-    if (operator === "=~" || operator === "!~") {
-        if (!isValidRegex(value)) {
-            showFilterError(`Invalid regex: ${value}`);
-            return false;
-        }
-
+    if (isRegex) {
         const anchoredRegex = `^${value}$`;
 
         if (operator === "=~") {
@@ -87,44 +82,29 @@ function customResponsiveDataFilter(rowData, parameters) {
     const responsiveData = rowData._responsive_data;
     if (!responsiveData) return false;
 
-    const { field, value, operator } = parameters;
+    const {field, value, operator} = parameters;
     const searchValue = value.toLowerCase();
+    const labelValues = [
+        responsiveData.group_labels?.[field],
+        responsiveData.common_labels?.[field],
+        ...(responsiveData.alerts || []).map(alert => alert.labels?.[field]),
+    ].filter(value => value !== undefined && value !== null);
 
-    if (responsiveData.group_labels && responsiveData.group_labels[field]) {
-        if (matchLabelValue(responsiveData.group_labels[field], searchValue, operator)) {
-            return true;
-        }
-    }
+    if (!labelValues.length) labelValues.push("");
 
-    if (responsiveData.common_labels && responsiveData.common_labels[field]) {
-        if (matchLabelValue(responsiveData.common_labels[field], searchValue, operator)) {
-            return true;
-        }
-    }
-
-    if (responsiveData.alerts) {
-        for (const alert of responsiveData.alerts) {
-            if (alert.labels && alert.labels[field]) {
-                if (matchLabelValue(alert.labels[field], searchValue, operator)) {
-                    return true;
-                }
-            }
-        }
-    }
-
-    return false;
+    const matches = labelValue => matchLabelValue(labelValue, searchValue, operator);
+    return operator === "!=" || operator === "!~"
+        ? labelValues.every(matches)
+        : labelValues.some(matches);
 }
 
 // Initialize filters from URL
 function loadFiltersFromArrayToURL(filters) {
     const urlParams = new URLSearchParams(window.location.search);
-    const activeFilters = urlParams.get("filters") ? urlParams.get("filters").split(",") : [];
 
-    if (!activeFilters.length && filters.length > 0) {
+    if (!urlParams.has("filters") && filters.length > 0) {
         urlParams.set("filters", filters.join(","));
-        const queryString = urlParams.toString();
-        const newUrl = queryString ? `${window.location.pathname}?${queryString}` : window.location.pathname;
-        window.history.replaceState({}, "", newUrl);
+        window.history.replaceState({}, "", `${window.location.pathname}?${urlParams}`);
     }
 }
 
@@ -151,18 +131,10 @@ function getCurrentFilters() {
 // Update filters in URL
 function updateFiltersInURL(filters) {
     const urlParams = new URLSearchParams(window.location.search);
-
     const cleanFilters = filters.filter(f => f && f.trim());
 
-    if (cleanFilters.length === 0) {
-        urlParams.delete("filters");
-    } else {
-        urlParams.set("filters", cleanFilters.join(","));
-    }
-
-    const queryString = urlParams.toString();
-    const newUrl = queryString ? `${window.location.pathname}?${queryString}` : window.location.pathname;
-    window.history.replaceState({}, "", newUrl);
+    urlParams.set("filters", cleanFilters.join(","));
+    window.history.replaceState({}, "", `${window.location.pathname}?${urlParams}`);
 }
 
 // Apply filters to Tabulator table
@@ -182,18 +154,6 @@ function applyFilters() {
     updateZoomIcons();
 }
 
-// Update filter container layout dynamically
-function updateFilterLayout() {
-    const filterWrapper = document.getElementById("filter-wrapper");
-    const filters = document.querySelectorAll(".filter-badge");
-
-    if (filters.length > 0) {
-        filterWrapper.classList.add("has-filters");
-    } else {
-        filterWrapper.classList.remove("has-filters");
-    }
-}
-
 function validateAndFormatFilter(query) {
     const q = query.trim();
     if (!q || !validateMatcherClause(q).ok) return null;
@@ -201,29 +161,20 @@ function validateAndFormatFilter(query) {
 }
 
 function createEditableFilterBadge({value, onChange, onRemove, onBadgeClick, validateAndFormat = validateAndFormatFilter}) {
-    let current = value;
     const badge = document.createElement("div");
     badge.className = "filter-badge";
 
     const text = document.createElement("span");
     text.className = "filter-badge-text";
-    text.textContent = current;
+    text.textContent = value;
     text.title = "Click to edit";
 
     const removeButton = document.createElement("span");
     removeButton.className = "cross";
 
-    const endEdit = () => {
-        badge.classList.remove("is-editing");
-        const input = badge.querySelector(".filter-badge-edit-input");
-        if (input) {
-            input.replaceWith(text);
-        }
-        text.textContent = current;
-    };
-
     const startEdit = () => {
         if (badge.classList.contains("is-editing")) return;
+        const current = text.textContent;
         badge.classList.add("is-editing");
         const input = document.createElement("input");
         input.type = "text";
@@ -232,6 +183,11 @@ function createEditableFilterBadge({value, onChange, onRemove, onBadgeClick, val
         text.replaceWith(input);
         input.focus();
         input.setSelectionRange(current.length, current.length);
+
+        const endEdit = () => {
+            badge.classList.remove("is-editing");
+            input.replaceWith(text);
+        };
 
         input.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
@@ -249,7 +205,7 @@ function createEditableFilterBadge({value, onChange, onRemove, onBadgeClick, val
                     input.classList.add("filter-badge-edit-error");
                     return;
                 }
-                current = next;
+                text.textContent = next;
                 endEdit();
             } else if (e.key === "Escape") {
                 e.preventDefault();
@@ -264,7 +220,7 @@ function createEditableFilterBadge({value, onChange, onRemove, onBadgeClick, val
                 return;
             }
             if (next !== current && onChange(next, current) !== false) {
-                current = next;
+                text.textContent = next;
             }
             endEdit();
         });
@@ -280,7 +236,7 @@ function createEditableFilterBadge({value, onChange, onRemove, onBadgeClick, val
     }
     removeButton.addEventListener("click", (e) => {
         e.stopPropagation();
-        onRemove(current);
+        onRemove(text.textContent);
     });
 
     badge.appendChild(text);
@@ -290,8 +246,7 @@ function createEditableFilterBadge({value, onChange, onRemove, onBadgeClick, val
 
 // Add a new filter to the UI
 function scrollFiltersToEnd() {
-    const el = document.getElementById("filter-container");
-    el.scrollLeft = el.scrollWidth - el.clientWidth;
+    document.getElementById("filter-container").scrollLeft = 0;
 }
 
 function addFilterUI(filter) {
@@ -315,7 +270,6 @@ function addFilterUI(filter) {
 
     filterList.appendChild(filterElement);
     scrollFiltersToEnd();
-    updateFilterLayout();
 }
 
 // Remove a filter from the UI and URL
@@ -326,7 +280,6 @@ function removeFilter(filter, filterElement) {
 
     filterElement.remove();
     applyFilters();
-    updateFilterLayout();
 }
 
 // Handle adding filters from the input field and button
@@ -400,24 +353,12 @@ function setupFilterContainerScroll() {
         const hasFilters = filterList.children.length > 0;
         scrollableFilters.classList.toggle("has-filters", hasFilters);
 
-        const maxScroll = filterContainer.scrollWidth - filterContainer.clientWidth;
-        const atEnd = filterContainer.scrollLeft >= maxScroll - 2;
-        if (atEnd && maxScroll > 0) {
-            filterContainer.scrollLeft = maxScroll;
-        }
-
+        // The RTL scroll container starts at the right edge and scrolls toward negative offsets.
+        const {scrollLeft, scrollWidth, clientWidth} = filterContainer;
         const leftWrapper = document.querySelector(".arrow-wrapper.left");
         const rightWrapper = document.querySelector(".arrow-wrapper.right");
-
-        if (hasFilters) {
-            leftWrapper.classList.toggle("visible", filterContainer.scrollLeft > 0);
-
-            const isAtEnd = filterContainer.scrollLeft >= maxScroll - 2;
-            rightWrapper.classList.toggle("visible", !isAtEnd);
-        } else {
-            leftWrapper.classList.remove("visible");
-            rightWrapper.classList.remove("visible");
-        }
+        leftWrapper.classList.toggle("visible", hasFilters && scrollLeft > clientWidth - scrollWidth + 2);
+        rightWrapper.classList.toggle("visible", hasFilters && scrollLeft < -2);
     }
 
     filterContainer.addEventListener("scroll", updateArrowVisibility);
@@ -449,22 +390,10 @@ export function setupTableFiltering() {
 
 // Update filter badge UI when filter value changes
 function updateFilterBadgeUI(existingFilter, newFilter) {
-    const filterElements = document.querySelectorAll(".filter-badge");
-    const filterElement = Array.from(filterElements).find(badge => {
-        return badge.querySelector(".filter-badge-text")?.textContent === existingFilter;
-    });
-    
-    if (filterElement) {
-        const textSpan = filterElement.querySelector(".filter-badge-text");
-        if (textSpan) {
-            textSpan.innerText = newFilter;
-        }
-        // Update remove button handler with new filter
-        const removeButton = filterElement.querySelector(".cross");
-        if (removeButton) {
-            removeButton.replaceWith(removeButton.cloneNode(true));
-            filterElement.querySelector(".cross").addEventListener("click", () => removeFilter(newFilter, filterElement));
-        }
+    const filterTexts = document.querySelectorAll("#filter-list .filter-badge-text");
+    const text = Array.from(filterTexts).find(text => text.textContent === existingFilter);
+    if (text) {
+        text.textContent = newFilter;
     }
 }
 
@@ -531,13 +460,9 @@ function updateZoomIcons() {
     const cells = table.getRows().flatMap(row => row.getCells());
 
     cells.forEach(cell => {
-        const column = cell.getColumn();
-        // Skip the responsive collapse column
-        if (column.getDefinition().formatter === 'responsiveCollapse') return;
-
         if (cell.getElement().classList.contains("unclickable-cell")) return;
 
-        const field = column.getField();
+        const field = cell.getColumn().getField();
         if (!field) return;
 
         const value = cell.getValue();

@@ -9,6 +9,8 @@ import yaml
 
 from app.config.config import get_config
 from app.config.environment import get_environment_config
+from app.im.chain.conditions import matches_step
+from app.im.chain.filter_steps import get_step_type_and_value
 from app.im.chain.ui_chains_store import ui_chains_store
 from app.im.channel_manager import ChannelManager
 from app.incident.freeze import MAINTENANCE_PARENT_SENTINEL, FreezeSource
@@ -62,6 +64,9 @@ class Incident:
     chain_active_seconds: float = 0.0
     childs: list[str] = field(default_factory=list)  # Target incident uniq_ids that this incident inhibits
     parents: list[str] = field(default_factory=list)  # Source incident uniq_ids that inhibit this incident
+    # Alerts frozen inside the incident: {fingerprint, labels, frozen_until, frozen_by}
+    frozen_alerts: list[dict] = field(default_factory=list)
+    history: list[dict] = field(init=False)
 
     # --- Runtime fields ---
     config: IncidentConfig = field(metadata=_RUNTIME)
@@ -75,6 +80,8 @@ class Incident:
         'is_frozen',
     )
 
+    ALERT_FREEZE_STATUSES: ClassVar[tuple[str, ...]] = ('firing', 'unknown', 'resolved')
+
     next_status: ClassVar[dict[str, str]] = {
         'firing': 'unknown',
         'unknown': 'closed',
@@ -85,9 +92,26 @@ class Incident:
     def __post_init__(self):
         if not self.created:
             self.created = datetime.now(UTC)
+        self.history = [{'datetime': self.created, 'type': 'status', 'value': self.status}]
         self.uuid = self.gen_uuid(self.payload.get('groupLabels'))
         if not self.uniq_id:
             self.uniq_id = self.gen_uniq_id(self.payload.get('groupLabels'), self.created)
+
+    def record_event(self, event_type: str, value: str | int | dict | None, *,
+                     user: str | int | None = None, result: str | None = None):
+        event: dict = {'datetime': datetime.now(UTC), 'type': event_type, 'value': value}
+        if user is not None and user != '':
+            event['user'] = user
+        if result is not None:
+            event['result'] = result
+        self.history.append(event)
+
+    @property
+    def chain_running(self) -> bool:
+        return (
+            self.chain_enabled and not self.is_frozen and self.status in ('firing', 'unknown')
+            and any(not step['done'] for step in self.chain_steps)
+        )
 
     @property
     def channel_name(self) -> str | None:
@@ -104,6 +128,98 @@ class Incident:
     @property
     def is_frozen(self) -> bool:
         return self.frozen_until is not None or len(self.parents) > 0
+
+    @property
+    def chain_is_active(self) -> bool:
+        return self.chain_enabled and not self.is_frozen and self.status in ('firing', 'unknown')
+
+    @property
+    def needs_chain_on_refire(self) -> bool:
+        return self.status == 'resolved' and self.chain_enabled and not self.chain_steps
+
+    @property
+    def frozen_fingerprints(self) -> set[str]:
+        return {alert['fingerprint'] for alert in self.frozen_alerts}
+
+    def get_frozen_alert(self, fingerprint: str) -> dict | None:
+        return next((alert for alert in self.frozen_alerts if alert['fingerprint'] == fingerprint), None)
+
+    def get_alert(self, fingerprint: str) -> dict | None:
+        return next(
+            (alert for alert in self.payload.get('alerts', []) if alert.get('fingerprint') == fingerprint), None,
+        )
+
+    def effective_status(self, alert_state: dict) -> str:
+        """Status of the alert group with frozen alerts left out: firing only while a non-frozen alert fires."""
+        status = alert_state['status']
+        if status != 'firing' or not self.frozen_alerts:
+            return status
+        frozen = self.frozen_fingerprints
+        if any(alert.get('status') == 'firing' and alert.get('fingerprint') not in frozen
+               for alert in alert_state.get('alerts', [])):
+            return 'firing'
+        return 'resolved'
+
+    def freeze_alert(self, alert: dict, until: datetime, frozen_by: str = '', *, persist: bool = True):
+        self.frozen_alerts.append({
+            'fingerprint': alert['fingerprint'],
+            'labels': dict(alert.get('labels', {})),
+            'frozen_until': until,
+            'frozen_by': frozen_by,
+        })
+        if persist:
+            self.dump()
+        logger.info("Alert frozen", extra={'uniq_id': self.uniq_id, 'fingerprint': alert['fingerprint'],
+                                           'frozen_until': until})
+
+    def unfreeze_alert(self, fingerprint: str, *, persist: bool = True) -> bool:
+        alert = self.get_frozen_alert(fingerprint)
+        if alert is None:
+            return False
+        self.frozen_alerts.remove(alert)
+        if persist:
+            self.dump()
+        logger.info("Alert unfrozen", extra={'uniq_id': self.uniq_id, 'fingerprint': fingerprint})
+        return True
+
+    def save_alert_freeze_change(
+        self, had_frozen_alerts: bool, *, chains=None, chain_name=None, chain_active_seconds: float | None = None,
+    ):
+        """Persist the new freeze list together with its status and deadline."""
+        if self.status not in self.ALERT_FREEZE_STATUSES:
+            self.dump()
+            return
+
+        now = datetime.now(UTC)
+        new_status = self._status_after_alert_freeze(had_frozen_alerts, now)
+
+        if new_status == 'resolved':
+            self._pause_alert_chain(chain_active_seconds)
+        self._prepare_refiring_chain(new_status, chains, chain_name)
+        self._change_status(new_status, now)
+        self.dump()
+
+    def _status_after_alert_freeze(self, had_frozen_alerts: bool, now: datetime) -> str:
+        new_status = self.effective_status(self.payload)
+        if self.payload['status'] != 'firing':
+            return new_status
+
+        # Resolved and unknown incidents without a firing deadline use the timer for retention.
+        missing_firing_deadline = self.status == 'unknown' or (
+            self.status == 'resolved' and not had_frozen_alerts
+        )
+        stale = missing_firing_deadline or (self.status == 'resolved' and self.status_update_datetime <= now)
+        if stale and new_status == 'firing':
+            if self.status != 'unknown':
+                self._schedule_status_change_by_timeout('unknown', now)
+            return 'unknown'
+
+        if new_status == 'resolved':
+            if not self.frozen_alerts:
+                self._schedule_status_change_by_timeout('resolved', now)
+            elif missing_firing_deadline:
+                self.status_update_datetime = now
+        return new_status
 
     def generate_link(self, public_url) -> str:
         from app.im.application import Application
@@ -130,7 +246,7 @@ class Incident:
         logger.warning("Chain not found", extra={'chain': chain_name})
         return None
 
-    def generate_chain(self, chains, chain_name=None):
+    def generate_chain(self, chains, chain_name=None, *, persist: bool = True):
         if chain_name is None:
             return
 
@@ -152,9 +268,16 @@ class Incident:
             else:
                 self.chain_put(index=index, delay=cumulative_delay, name=type_, value=value)
         self.chain_active_seconds = 0.0
-        self.dump()
+        if self.chain_running:
+            self.record_event('chain', 'start')
+        if persist:
+            self.dump()
 
-    def release(self):
+    def release(self, user_id=None):
+        if self.assigned_user_id:
+            self.record_event('assign', None, user=user_id)
+        if self.chain_steps:
+            self.record_event('chain', 'reset', user=user_id)
         self.chain_steps = []
         self.chain_active_seconds = 0.0
         self.assigned_user_id = ""
@@ -163,50 +286,72 @@ class Incident:
         self.chain_enabled = True
         self.dump()
 
-    def freeze(self, until: datetime, user, source: FreezeSource):
-        """Freeze the incident until the specified datetime (preserves underlying status)
-        Assigns the user who froze the incident (when provided) and disables chains.
-        When user is None (auto-freeze sources like maintenance) assignee fields are kept."""
-        self.accumulate_chain_time(self.updated)
+    def _record_freeze(self, reason, user_id=None):
+        self.record_event('freeze', reason, user=user_id)
+        if self.chain_running:
+            self.record_event('chain', 'stop', user=user_id)
+
+    def _record_unfreeze(self, user_id=None):
+        if not self.is_frozen:
+            self.record_event('freeze', None, user=user_id)
+            if self.chain_running:
+                self.record_event('chain', 'start')
+
+    def freeze(self, until: datetime, source: FreezeSource, user_id=None):
+        """Pause the incident without changing its status. Only a manual freeze stops the chain."""
+        if not self._alert_freeze_keeps_chain_paused():
+            self.accumulate_chain_time(self.updated)
+        if source == FreezeSource.TIME and (self.frozen_until != until or self.frozen_until_source != source.value):
+            self._record_freeze('manual', user_id)
+        elif source == FreezeSource.MAINTENANCE and not self.frozen_by_maintenance:
+            self._record_freeze('by_maintenance')
         self.frozen_until = until
         self.frozen_until_source = source.value
-        if user is not None:
-            self.assigned_user_id = user.id
-            self.assigned_user = user.username
-            self.assigned_fullname = user.name
-        self.chain_enabled = False
+        if source == FreezeSource.TIME:
+            self.chain_enabled = False
         self.dump()
         logger.info("Incident frozen", extra={'uniq_id': self.uniq_id, 'frozen_until': until})
 
-    def unfreeze(self):
+    def unfreeze(self, user_id=None):
         """Clear all freeze sources."""
+        if not self.is_frozen:
+            return
         self.frozen_until = None
         self.frozen_until_source = None
         self.parents = []
+        self._record_unfreeze(user_id)
         self.dump()
         logger.info("Incident unfrozen", extra={'uniq_id': self.uniq_id})
 
     def clear_time_freeze(self):
         """Clear only time-based freeze state, preserving parent-based freezes."""
+        if self.frozen_until is None:
+            return
         self.frozen_until = None
         self.frozen_until_source = None
+        self._record_unfreeze()
         self.dump()
         logger.info("Incident time freeze cleared", extra={'uniq_id': self.uniq_id})
 
     def remove_freeze_parent(self, parent: str):
         if parent in self.parents:
             self.parents.remove(parent)
+            self._record_unfreeze()
             self.dump()
             logger.info("Incident freeze parent removed", extra={'uniq_id': self.uniq_id, 'parent': parent})
 
     def set_maintenance_parent(self):
         if MAINTENANCE_PARENT_SENTINEL not in self.parents:
+            self._record_freeze('by_maintenance')
             self.parents.append(MAINTENANCE_PARENT_SENTINEL)
         self.dump()
 
-    def freeze_by_inhibition(self):
-        """Sync inhibition freeze side effects after caller records source uniq_id in parents."""
-        self.accumulate_chain_time(self.updated)
+    def freeze_by_inhibition(self, parent: str):
+        if not self.frozen_by_inhibition:
+            self._record_freeze('by_inhibit')
+        if self.chain_is_active:
+            self.accumulate_chain_time(self.updated)
+        self.parents.append(parent)
         self.dump()
         logger.info("Incident frozen by inhibition", extra={'uniq_id': self.uniq_id})
 
@@ -241,10 +386,17 @@ class Incident:
         })
 
     def chain_update(self, index: int, done: bool, result, status=None):
-        self.chain_steps[index]['done'] = done
-        self.chain_steps[index]['result'] = result
+        step = self.chain_steps[index]
+        completed = done and not step['done']
+        step['done'] = done
+        step['result'] = result
         if status is not None:
-            self.chain_steps[index]['status'] = status
+            step['status'] = status
+        if completed and step['name'] in ('user', 'group', 'user_group', 'webhook'):
+            ok = status in (None, 'ok') and isinstance(result, int) and 200 <= result < 300
+            self.record_event('chain_step', {step['name']: step['value']}, result='ok' if ok else 'error')
+            if all(item['done'] for item in self.chain_steps):
+                self.record_event('chain', 'finish')
         self.dump()
 
     @classmethod
@@ -275,10 +427,12 @@ class Incident:
             chain_active_seconds=content.get('chain_active_seconds', 0.0),
             childs=content.get('childs', []),
             parents=content.get('parents', []),
+            frozen_alerts=content.get('frozen_alerts', []),
         )
         incident_.ts = content.get('ts')
         incident_.link = incident_.generate_link(incident_config.application_url)
         incident_.task_link = content.get('task_link', '')
+        incident_.history = content.get('history', [])
         return incident_
 
     def get_current_filename(self) -> str:
@@ -319,9 +473,14 @@ class Incident:
             common_labels = {}
             common_annotations = {}
         
+        frozen_until = {alert['fingerprint']: normalize_param(alert['frozen_until']) for alert in self.frozen_alerts}
+        shared_labels = {**common_labels, **group_labels}
+        payload_fingerprints = {alert.get('fingerprint') for alert in alerts}
         display_status = 'frozen' if self.is_frozen else self.status
+        hidden_values = {'_uniq_id': self.uniq_id, '_status': self.status}
         
         data = {
+            **hidden_values,
             'uniq_id': self.uniq_id,
             'indicator': display_status,
             '_alerts_count': len(self.payload.get('alerts', [])),
@@ -344,8 +503,12 @@ class Incident:
                     'link': self.link,
                     'task_link': self.task_link,
                 },
+                'uniq_id': self.uniq_id,
+                'can_freeze_alerts': self.status in self.ALERT_FREEZE_STATUSES,
                 'alerts': [
                     {
+                        'fingerprint': alert.get('fingerprint', ''),
+                        'frozen_until': frozen_until.get(alert.get('fingerprint')),
                         'status': alert.get('status', ''),
                         'startsAt': alert.get('startsAt', ''),
                         'endsAt': alert.get('endsAt', ''),
@@ -354,11 +517,29 @@ class Incident:
                         'annotations': filter_dict_keys(alert.get('annotations', {}), common_annotations)
                     }
                     for alert in alerts
+                ] + [
+                    {
+                        'fingerprint': frozen['fingerprint'],
+                        'frozen_until': frozen_until[frozen['fingerprint']],
+                        'status': '',
+                        'startsAt': '',
+                        'endsAt': '',
+                        'generatorURL': '',
+                        'labels': {
+                            key: value for key, value in frozen.get('labels', {}).items()
+                            if key not in shared_labels or shared_labels[key] != value
+                        },
+                        'annotations': {},
+                    }
+                    for frozen in self.frozen_alerts
+                    if frozen['fingerprint'] not in payload_fingerprints
                 ]
             }
         }
         data_object = {'incident': self, 'payload': self.payload}
         for key, value in params.items():
+            if key in hidden_values:
+                continue
             param = get_attr_by_key_chain(data_object, None, *value.split('.'))
             data[key] = normalize_param(param)
         return data
@@ -366,21 +547,49 @@ class Incident:
     def update_status(self, status: str) -> bool:
         now = datetime.now(UTC)
         self._schedule_status_change_by_timeout(status, now)
-        if self.status != status:
-            self._set_status(status)
-            self.updated = now
-            self.dump()
-            return True
+        status_changed = self._change_status(status, now)
         self.dump()
-        return False
+        return status_changed
 
-    def update_state(self, alert_state: dict) -> tuple[bool, bool]:
-        update_status = self.update_status(alert_state['status'])
+    def update_state(
+        self, alert_state: dict, *, chains=None, chain_name=None, chain_active_seconds: float | None = None,
+    ) -> tuple[bool, bool]:
+        new_status = self.effective_status(alert_state)
+        now = datetime.now(UTC)
+        self._schedule_status_change_by_timeout(alert_state['status'], now)
+        if new_status == 'resolved' and self.status != 'resolved':
+            if self.frozen_alerts:
+                self._pause_alert_chain(chain_active_seconds)
+            elif self.chain_is_active:
+                self.accumulate_chain_time(self.updated)
         state_updated = self.payload != alert_state
         if state_updated:
             self.payload = alert_state
-            self.dump()
-        return update_status, state_updated
+        self._prepare_refiring_chain(new_status, chains, chain_name)
+        status_updated = self._change_status(new_status, now)
+        self.dump()
+        return status_updated, state_updated
+
+    def _alert_freeze_keeps_chain_paused(self) -> bool:
+        return self.status == 'resolved' and (bool(self.frozen_alerts) or self.payload.get('status') == 'firing')
+
+    def _pause_alert_chain(self, chain_active_seconds: float | None):
+        if self.chain_is_active:
+            if chain_active_seconds is None:
+                self.accumulate_chain_time(self.updated)
+            else:
+                self.chain_active_seconds = chain_active_seconds
+
+    def _prepare_refiring_chain(self, new_status: str, chains, chain_name):
+        if new_status == 'firing' and self.needs_chain_on_refire:
+            self.generate_chain(chains, chain_name, persist=False)
+
+    def _change_status(self, status: str, now: datetime) -> bool:
+        if self.status == status:
+            return False
+        self._set_status(status)
+        self.updated = now
+        return True
 
     def is_new_firing_alerts_added(self, alert_state: dict) -> bool:
         old_alerts_labels = self._get_firing_alerts_labels(self.payload)
@@ -406,7 +615,12 @@ class Incident:
     ### PRIVATE METHODS ###
 
     def _set_status(self, status: str):
+        was_running = self.chain_running
         self.status = status
+        if status != 'deleted':
+            self.record_event('status', status)
+        if self.chain_running != was_running:
+            self.record_event('chain', 'stop' if was_running else 'start')
         logger.debug("Status updated", extra={'uniq_id': self.uniq_id, 'status': status})
         if status == 'closed' and not self.closed:
             self.closed = datetime.now(UTC)
@@ -418,32 +632,24 @@ class Incident:
             self.status_update_datetime = now + unix_sleep_to_timedelta(timeout_value)
 
     def _unchain(self, chains, steps):
-        if not any(self._step_has_chain(step) for step in steps):
-            return steps
-
         extended_steps = []
         for step in steps:
-            type_, value = self._get_step_type_and_value(step)
-            if type_ == 'chain':
+            if not matches_step(step, self.payload.get('commonLabels') or {}):
+                continue
+            if self._step_has_chain(step):
+                _, value = self._get_step_type_and_value(step)
                 nested_chain = chains.get(value)
                 if nested_chain is None:
                     logger.warning("Chain not found", extra={'chain': value})
                     continue
-                nested_steps = nested_chain.steps
-                extended_steps.extend(self._unchain(chains, nested_steps))
+                extended_steps.extend(self._unchain(chains, nested_chain.steps))
             else:
-                extended_steps.append({type_: value})
+                extended_steps.append(step)
         return extended_steps
 
     @staticmethod
     def _get_step_type_and_value(step):
-        """Extract step type and value from either SimpleChainStep object or dictionary"""
-        if hasattr(step, 'get_type_and_value'):
-            return step.get_type_and_value()
-        elif isinstance(step, dict):
-            return next(iter(step.items()))
-        else:
-            raise ValueError(f"Unknown step format: {step}")
+        return get_step_type_and_value(step)
 
     @staticmethod
     def _step_has_chain(step):
@@ -451,7 +657,7 @@ class Incident:
         if hasattr(step, 'has_chain'):
             return step.has_chain()
         elif isinstance(step, dict):
-            return 'chain' in step
+            return step.get('chain') is not None
         return False
 
     @staticmethod
@@ -459,8 +665,8 @@ class Incident:
         return [a.get('labels') for a in alert_state['alerts'] if a['status'] == 'firing']
 
 
-async def unfreeze_incident(incident: 'Incident', queue: 'AsyncQueue'):
-    await remove_freeze_source(incident, queue, source=FreezeSource.ALL)
+async def unfreeze_incident(incident: 'Incident', queue: 'AsyncQueue', user_id=None):
+    await remove_freeze_source(incident, queue, source=FreezeSource.ALL, user_id=user_id)
 
 
 async def remove_freeze_source(
@@ -468,6 +674,7 @@ async def remove_freeze_source(
     queue: 'AsyncQueue',
     source: FreezeSource,
     parent: str | None = None,
+    user_id=None,
 ):
     if not incident.is_frozen and source != FreezeSource.PARENT:
         logger.info(f'Incident {incident.uniq_id} is not frozen, skipping unfreeze')
@@ -488,9 +695,10 @@ async def remove_freeze_source(
         if MAINTENANCE_PARENT_SENTINEL in incident.parents:
             incident.remove_freeze_parent(MAINTENANCE_PARENT_SENTINEL)
         else:
+            incident._record_unfreeze()
             incident.dump()
     else:
-        incident.unfreeze()
+        incident.unfreeze(user_id)
 
     await sync_after_freeze_change(incident, queue, incident_status)
 
@@ -508,4 +716,4 @@ async def sync_after_freeze_change(
     await queue.put_first(datetime.now(UTC), QueueItemType.STATUS_CHECK, incident.uniq_id)
     await queue.recreate(incident.status, incident.uniq_id, incident.get_chain(), incident.chain_active_seconds)
     if incident_status != 'deleted':
-        await queue.put(incident.status_update_datetime, QueueItemType.UPDATE_STATUS, incident.uniq_id)
+        await queue.update(incident.uniq_id, incident.status_update_datetime, incident.status)

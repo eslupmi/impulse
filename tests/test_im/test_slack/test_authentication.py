@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.config.environment import EnvironmentConfig
 from app.config.validation import ImpulseConfig
-from impulse_messenger_api import AuthenticationError
+from messenger_api import AuthenticationError
 from impulse_slack.authentication import SlackAuthentication
 from app.ui.authentication.factory import build_auth_manager
 from app.ui.authentication.router import create_auth_router
@@ -51,8 +51,8 @@ class AuthTransport:
         self.close = AsyncMock()
 
 
-def start(client):
-    response = client.get('/impulse/auth/login?next=/impulse/incidents', follow_redirects=False)
+def start(client, next_path='/impulse/incidents'):
+    response = client.get('/impulse/auth/login', params={'next': next_path}, follow_redirects=False)
     assert response.status_code == 302
     url = urlsplit(response.headers['location'])
     assert url.netloc == 'slack.com'
@@ -113,7 +113,8 @@ def test_login_callback_cookie_session_replay_and_logout(tmp_path, monkeypatch, 
         ({'ok': True, 'access_token': 'token'}, None, 503, 'auth_failed'),
         (None, {'ok': False, 'error': 'private'}, 200, 'auth_failed'),
         (None, {'ok': True}, 200, 'auth_failed'),
-        (None, {'ok': True, 'sub': 'U-not-allowed'}, 200, 'not_allowed'),
+        (None, {'ok': True, 'sub': 'U123'}, 200, 'not_allowed'),
+        (None, {'ok': True, 'sub': 'U123', 'name': 'john'}, 200, 'not_allowed'),
     ],
 )
 def test_authentication_failure_never_creates_session(tmp_path, monkeypatch, token, user, status, error, caplog):
@@ -123,10 +124,19 @@ def test_authentication_failure_never_creates_session(tmp_path, monkeypatch, tok
         'app.ui.authentication.providers.registered_provider.RateLimitedClient', lambda **kwargs: transport
     )
     with client_for(manager) as client:
-        state = start(client)
+        state = start(client, '/impulse/?filters=prod#active')
         response = client.get('/impulse/auth/callback', params={'state': state, 'code': 'code'}, follow_redirects=False)
-        assert response.headers['location'] == '/impulse/incidents'
-        assert any(getattr(record, 'error', None) == error for record in caplog.records)
+        assert response.status_code == 302
+        warning, = [record for record in caplog.records if getattr(record, 'error', None) == error]
+        if error == 'not_allowed':
+            assert response.headers['location'] == '/impulse/?filters=prod&auth_error=not_allowed#active'
+            assert warning.levelname == 'WARNING'
+            assert warning.provider == 'slack'
+            identity = 'id=U123 (username=john)' if user.get('name') else 'id=U123'
+            assert f'{identity} is not in messenger.users' in warning.message
+            assert 'Add the user to messenger.users in impulse.yml' in warning.message
+        else:
+            assert response.headers['location'] == '/impulse/?filters=prod#active'
         assert 'set-cookie' not in response.headers
         assert client.get('/impulse/auth/me').json() == {'authenticated': False}
     assert transport.token.closed

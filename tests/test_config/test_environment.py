@@ -27,7 +27,6 @@ class TestEnvironmentConfig:
         assert config.provider_max_events == 10
         assert config.provider_days_to_sync == 7
         assert config.provider_service_account_file == "./key.json"
-        assert config.cors_allowed_origins == ["https://localhost:5000"]
         assert config.log_level == "INFO"
         assert config.http_prefix == ""
         assert config.listen_host == "0.0.0.0"
@@ -35,12 +34,13 @@ class TestEnvironmentConfig:
         assert config.dev_messenger_rate_limit is None
         assert config.dev_messenger_rate_window is None
         assert config.dev_messenger_custom_address is None
+        assert config.dev_custom_freeze_time is None
 
     def test_environment_variable_loading(self):
         """Test loading values from environment variables."""
         env_vars = {
             'SLACK_BOT_USER_OAUTH_TOKEN': 'xoxb-test-token',
-            'SLACK_VERIFICATION_TOKEN': 'test-verification',
+            'SLACK_SIGNING_SECRET': 'test-signing-secret',
             'MATTERMOST_ACCESS_TOKEN': 'mm-token',
             'TELEGRAM_BOT_TOKEN': 'tg-token',
             'DATA_PATH': '/custom/data',
@@ -49,7 +49,6 @@ class TestEnvironmentConfig:
             'CHAIN_PROVIDER_MAX_EVENTS': '50',
             'CHAIN_PROVIDER_DAYS_TO_SYNC': '14',
             'GOOGLE_SERVICE_ACCOUNT_FILE': '/path/to/key.json',
-            'CORS_ALLOWED_ORIGINS': 'https://localhost:3000,https://app.example.com',
             'LOG_LEVEL': 'DEBUG',
             'HTTP_PREFIX': '/api/v1',
             'LISTEN_HOST': '127.0.0.1',
@@ -57,6 +56,7 @@ class TestEnvironmentConfig:
             'DEV_MESSENGER_RATE_LIMIT': '1000',
             'DEV_MESSENGER_RATE_WINDOW': '1',
             'DEV_MESSENGER_CUSTOM_ADDRESS': 'http://mock-slack:8080',
+            'DEV_CUSTOM_FREEZE_TIME': '5m',
         }
 
         with patch.dict('os.environ', env_vars, clear=True):
@@ -70,7 +70,6 @@ class TestEnvironmentConfig:
         assert config.provider_max_events == 50
         assert config.provider_days_to_sync == 14
         assert config.provider_service_account_file == '/path/to/key.json'
-        assert config.cors_allowed_origins == ['https://localhost:3000', 'https://app.example.com']
         assert config.log_level == 'DEBUG'
         assert config.http_prefix == '/api/v1'
         assert config.listen_host == '127.0.0.1'
@@ -78,6 +77,7 @@ class TestEnvironmentConfig:
         assert config.dev_messenger_rate_limit == 1000
         assert config.dev_messenger_rate_window == 1.0
         assert config.dev_messenger_custom_address == 'http://mock-slack:8080'
+        assert config.dev_custom_freeze_time == '5m'
 
     def test_positive_integer_validation(self):
         """Test validation of positive integer fields."""
@@ -122,48 +122,6 @@ class TestEnvironmentConfig:
 
         with pytest.raises(ValidationError, match="Configuration values must be positive integers"):
             EnvironmentConfig(**config_data)
-
-    def test_cors_origins_parsing(self):
-        """Test CORS origins parsing and cleaning."""
-        # Test with direct model creation to trigger validation
-        config_data = {
-            'cors_allowed_origins': [' https://localhost:3000 ', ' https://app.example.com ',
-                                     ' https://api.example.com ']
-        }
-
-        config = EnvironmentConfig(**config_data)
-
-        assert config.cors_allowed_origins == [
-            'https://localhost:3000',
-            'https://app.example.com',
-            'https://api.example.com'
-        ]
-
-    def test_cors_origins_empty_values(self):
-        """Test CORS origins with empty values."""
-        # Test with direct model creation to trigger validation
-        config_data = {
-            'cors_allowed_origins': ['https://localhost:3000', '', 'https://app.example.com', ' ']
-        }
-
-        config = EnvironmentConfig(**config_data)
-
-        # Should filter out empty values
-        assert config.cors_allowed_origins == [
-            'https://localhost:3000',
-            'https://app.example.com'
-        ]
-
-    def test_cors_origins_single_value(self):
-        """Test CORS origins with single value."""
-        env_vars = {
-            'CORS_ALLOWED_ORIGINS': 'https://app.example.com'
-        }
-
-        with patch.dict('os.environ', env_vars, clear=True):
-            config = EnvironmentConfig()
-
-        assert config.cors_allowed_origins == ['https://app.example.com']
 
     def test_incidents_path_property(self):
         """Test incidents_path property construction."""
@@ -220,9 +178,10 @@ class TestEnvironmentConfig:
 
         assert 'slack_bot_user_oauth_token' not in field_info
         assert 'slack_verification_token' not in field_info
+        assert 'slack_signing_secret' not in field_info
         assert 'data_path' in field_info
         assert 'provider_sync_interval' in field_info
-        assert 'cors_allowed_origins' in field_info
+        assert 'cors_allowed_origins' not in field_info
         assert 'http_prefix' in field_info
 
     def test_model_validation_with_custom_values(self):
@@ -234,7 +193,6 @@ class TestEnvironmentConfig:
             'provider_sync_interval': 600,
             'provider_max_events': 100,
             'provider_days_to_sync': 30,
-            'cors_allowed_origins': ['https://custom.com'],
             'log_level': 'WARNING',
             'http_prefix': '/custom/api',
             'listen_host': 'fake-host',
@@ -247,7 +205,6 @@ class TestEnvironmentConfig:
         assert config.provider_sync_interval == 600
         assert config.provider_max_events == 100
         assert config.provider_days_to_sync == 30
-        assert config.cors_allowed_origins == ['https://custom.com']
         assert config.log_level == 'WARNING'
         assert config.http_prefix == '/custom/api'
         assert config.listen_host == 'fake-host'
@@ -329,6 +286,10 @@ class TestEnvironmentConfig:
     def test_dev_messenger_custom_address_strips_trailing_slash(self):
         config = EnvironmentConfig(dev_messenger_custom_address="http://mock-slack:8080/")
         assert config.dev_messenger_custom_address == "http://mock-slack:8080"
+
+    def test_dev_custom_freeze_time_rejects_invalid_format(self):
+        with pytest.raises(ValidationError, match="DEV_CUSTOM_FREEZE_TIME"):
+            EnvironmentConfig(dev_custom_freeze_time="5 minutes")
 
 
 @pytest.mark.parametrize('backend', ['filesystem', 's3'])

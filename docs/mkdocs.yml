@@ -29,6 +29,7 @@ extra:
     property: G-LL3R99ZZGW
 markdown_extensions:
   - admonition
+  - attr_list
   - pymdownx.details
   - toc:
       permalink: true
@@ -47,6 +48,7 @@ nav:
     - concepts/api.md
     - concepts/basics.md
     - concepts/check.md
+    - concepts/freeze.md
     - concepts/ha.md
     - concepts/incident.md
     - concepts/inhibition.md
@@ -60,9 +62,9 @@ nav:
     - development/branching.md
     - development/ci-cd.md
     - development/rules.md
-    - development/release.md
 - IMPULSE SERVER:
   - installation.md
+  - editions.md
   - Configuration:
     - envs.md
     - impulse.yml: config_file.md
@@ -77,6 +79,7 @@ nav:
     - integrations/messengers/slack.md
     - integrations/messengers/mattermost.md
     - integrations/messengers/telegram.md
+    - integrations/messengers/pachca.md
   - Scheduling:
     - integrations/calendars/google.md
   - Task Management:

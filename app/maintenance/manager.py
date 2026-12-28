@@ -95,6 +95,7 @@ class MaintenanceManager:
 
     def _active_window_payload(self, window: MaintenanceWindow) -> dict:
         payload: dict = {
+            "id": window.id,
             "start": window.starts_at.isoformat(),
             "end": window.ends_at.isoformat(),
             "comment": window.comment,
@@ -163,7 +164,7 @@ class MaintenanceManager:
             return
 
         await self.application.apply_time_freeze(
-            incident, coverage_end, user=None, queue_=self.queue, source=FreezeSource.MAINTENANCE
+            incident, coverage_end, queue_=self.queue, source=FreezeSource.MAINTENANCE
         )
         logger.info(
             "Maintenance time freeze applied",
@@ -176,9 +177,9 @@ class MaintenanceManager:
         if incident.frozen_until_source in (None, FreezeSource.MAINTENANCE.value):
             incident.frozen_until = coverage_end
             incident.frozen_until_source = FreezeSource.MAINTENANCE.value
-        incident.chain_enabled = False
         incident.dump()
 
+        await self.queue.delete_by_id(incident.uniq_id, delete_steps=True, delete_status=False)
         await self.queue.delete_by_id_type_and_data(
             incident.uniq_id,
             QueueItemType.UNFREEZE,
@@ -195,12 +196,19 @@ class MaintenanceManager:
         """Recalculate this incident's maintenance source and time-freeze schedule."""
         match = self._first_matching_window_with_coverage_end(incident, require_future_end=True)
         if match is None:
+            await self.queue.delete_by_id_type_and_data(
+                incident.uniq_id, QueueItemType.UNFREEZE, FreezeSource.MAINTENANCE.value,
+            )
             await remove_freeze_source(incident, self.queue, source=FreezeSource.MAINTENANCE)
             if update_message and incident.ts:
                 await self.application.update_incident_message(incident)
             return
         window, coverage_end = match
 
+        if incident.chain_running:
+            elapsed = await self.queue.active_chain_seconds(incident)
+            if elapsed is not None:
+                incident.chain_active_seconds = elapsed
         incident.set_maintenance_parent()
         await self._schedule_maintenance_freeze(incident, coverage_end)
 

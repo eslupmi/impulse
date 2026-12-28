@@ -1,10 +1,13 @@
 import asyncio
 from collections import namedtuple
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.logging import logger
 from app.queue.constants import QueueItemType
+
+if TYPE_CHECKING:
+    from app.incident.incident import Incident
 
 QueueItem = namedtuple('QueueItem', ['datetime', 'type', 'uniq_id', 'identifier', 'data'])
 
@@ -85,20 +88,37 @@ class AsyncQueue:
         async with self._lock:
             self._items.insert(0, new_item)
 
+    async def active_chain_seconds(self, incident: 'Incident') -> float | None:
+        """Recover the active time from a scheduled step before pausing the chain."""
+        async with self._lock:
+            now = datetime.now(UTC)
+            for item in reversed(self._items):
+                if (item.uniq_id == incident.uniq_id and item.type == QueueItemType.CHAIN_STEP
+                        and 0 <= item.identifier < len(incident.chain_steps)):
+                    step = incident.chain_steps[item.identifier]
+                    if not step['done']:
+                        remaining = (item.datetime - now).total_seconds()
+                        return max(incident.chain_active_seconds, step['delay'] - remaining)
+        return None
+
     async def recreate(self, status: str, uniq_id: str, incident_chain: list, chain_active_seconds: float = 0.0):
-        """Recreate queue items for incident chain using relative seconds"""
+        """Recreate queue items for incident chain using relative seconds.
+
+        Steps that are already queued for the incident keep their schedule, so repeated
+        alerts for the same incident do not duplicate or postpone pending chain steps."""
         if status == 'firing' or status == 'unknown':
             now = datetime.now(UTC)
-            new_items = []
-            for i, s in enumerate(incident_chain):
-                if not s['done']:
+            async with self._lock:
+                queued_steps = {
+                    item.identifier for item in self._items
+                    if item.uniq_id == uniq_id and item.type == QueueItemType.CHAIN_STEP
+                }
+                for i, s in enumerate(incident_chain):
+                    if s['done'] or i in queued_steps:
+                        continue
                     remaining = s['delay'] - chain_active_seconds
                     schedule_at = now + timedelta(seconds=max(0, remaining))
-                    new_items.append(QueueItem(schedule_at, QueueItemType.CHAIN_STEP, uniq_id, i, None))
-
-            async with self._lock:
-                for new_item in new_items:
-                    self._insert_item_sorted(new_item)
+                    self._insert_item_sorted(QueueItem(schedule_at, QueueItemType.CHAIN_STEP, uniq_id, i, None))
 
     @classmethod
     async def recreate_queue(cls, incidents):
@@ -116,6 +136,8 @@ class AsyncQueue:
                 )
             elif not incident.is_frozen:
                 await queue.recreate(incident.status, uniq_id, incident.get_chain(), incident.chain_active_seconds)
+            for alert in incident.frozen_alerts:
+                await queue.put(alert['frozen_until'], QueueItemType.UNFREEZE_ALERT, uniq_id, data=alert['fingerprint'])
             if incident.status != 'deleted':
                 await queue.put(incident.status_update_datetime, QueueItemType.UPDATE_STATUS, uniq_id)
             else:

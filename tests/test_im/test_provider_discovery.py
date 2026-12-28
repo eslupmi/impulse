@@ -11,13 +11,13 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from pydantic import ValidationError
 
-import impulse_messenger_api as api
+import messenger_api as api
 from app.config.validation import ImpulseConfig
 from app.im import registry as registry_module
 from app.im.helpers import get_application
 from app.im.providers.none import NoneProvider
 from app.im.registry import get_provider_registry
-from impulse_messenger_api import (
+from messenger_api import (
     BaseApplicationConfig,
     ProviderDescriptor,
     ProviderRegistration,
@@ -61,7 +61,7 @@ def discover(monkeypatch, *entries):
 
 
 def test_public_api_owns_shared_schema_and_retired_modules_are_absent():
-    from impulse_messenger_api import schema
+    from messenger_api import schema
 
     for name in ('BaseApplicationConfig', 'BaseUser', 'HttpBase'):
         assert getattr(api, name) is getattr(schema, name), name

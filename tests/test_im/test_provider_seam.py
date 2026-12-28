@@ -3,6 +3,8 @@
 import ast
 import asyncio
 import json
+import hmac
+import time
 from importlib import import_module
 import sys
 from urllib.parse import urlencode
@@ -20,14 +22,25 @@ from app.im.providers.none import NullApplicationConfig
 from impulse_slack.config import SlackApplicationConfig
 from app.im.application import Application
 from app.im.helpers import get_application
-from impulse_messenger_api import GroupProfile, InteractiveProvider, InteractionRequest, MessageRef, MessengerProvider, PLUGIN_API_VERSION, ProviderContext, ProviderDescriptor, ProviderIdentity, ProviderResponse, UserProfile
+from messenger_api import GroupProfile, InteractiveProvider, InteractionRequest, MessageRef, MessengerProvider, PLUGIN_API_VERSION, ProviderContext, ProviderDescriptor, ProviderIdentity, ProviderResponse, UserProfile
 from app.im.registry import ProviderRegistry, get_provider_registry
 from app.im.users import UserManager
 from app.incident.incidents import Incidents
+from app.inhibition.manager import InhibitionManager
+from app.queue.constants import QueueItemType
+from app.queue.handlers.status_update_handler import StatusUpdateHandler
+from app.queue.queue import AsyncQueue
+
+
+def signed_slack_request(body, *, secret='signing-key', offset=0):
+    timestamp = str(int(time.time()) + offset)
+    signature = hmac.digest(secret.encode(), b'v0:' + timestamp.encode() + b':' + body, 'sha256').hex()
+    headers = (('X-Slack-Request-Timestamp', timestamp), ('X-Slack-Signature', f'v0={signature}'))
+    return InteractionRequest('POST', headers, (), body)
 
 
 def interaction_request(payload):
-    return InteractionRequest('POST', (), (), urlencode({'payload': json.dumps(payload)}).encode())
+    return signed_slack_request(urlencode({'payload': json.dumps(payload)}).encode())
 
 
 def json_request(payload):
@@ -107,14 +120,14 @@ def incident_for(provider_id):
         channel_id=-100123 if provider_id == 'telegram' else 'C1', ts='', status='firing',
         chain_enabled=True, is_frozen=False, frozen_by_inhibition=False, frozen_by_maintenance=False,
         frozen_until=None, can_manual_unfreeze=lambda: False, task_link='', assigned_user_id='',
-        payload={}, uniq_id='incident-1', dump=Mock(), release=Mock(),
+        payload={}, uniq_id='incident-1', dump=Mock(), release=Mock(), record_event=Mock(), chain_running=False,
     )
 
 
 @pytest.fixture
 def runtime(monkeypatch):
     monkeypatch.setenv('SLACK_BOT_USER_OAUTH_TOKEN', 'test-token')
-    monkeypatch.setenv('SLACK_VERIFICATION_TOKEN', 'verify')
+    monkeypatch.setenv('SLACK_SIGNING_SECRET', 'signing-key')
     monkeypatch.setenv('MATTERMOST_ACCESS_TOKEN', 'test-token')
     monkeypatch.setenv('TELEGRAM_BOT_TOKEN', 'test-token')
     config = SimpleNamespace(app=SimpleNamespace(task_management=None, general=SimpleNamespace(timezone='UTC')),
@@ -172,6 +185,43 @@ async def test_registry_facade_initialization_delivery_and_cleanup(provider_id, 
         assert all(response.closed for response in transport.responses)
     await app.close()
     assert transport.closed == (provider_id != 'none')
+
+
+@pytest.mark.asyncio
+async def test_deleted_message_does_not_interrupt_status_processing(runtime, sample_incident, mock_unified_config, caplog):
+    app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.provider.http = Mock(post=AsyncMock(return_value=Response({'ok': False, 'error': 'message_not_found'})))
+    sample_incident.ts = '123.456'
+    sample_incident.dump = Mock()
+    queue = AsyncQueue()
+    handler = StatusUpdateHandler(queue, app, Incidents([sample_incident]), AsyncMock())
+
+    with patch('app.incident.incident.get_config', return_value=mock_unified_config):
+        await handler.handle(sample_incident.uniq_id)
+
+    assert sample_incident.status == 'unknown'
+    assert [item.type for item in queue.items] == [QueueItemType.STATUS_CHECK, QueueItemType.UPDATE_STATUS]
+    app.provider.http.post.assert_awaited_once()
+    warning, = [record for record in caplog.records if record.levelname == 'WARNING']
+    assert warning.uniq_id == sample_incident.uniq_id
+    assert warning.channel_id == sample_incident.channel_id
+    assert 'HTTP 200' in warning.error
+
+
+@pytest.mark.asyncio
+async def test_update_timeout_does_not_interrupt_startup_reconciliation(runtime, sample_incident):
+    app = get_application(config_for('slack'), {'default': {'id': 'C1'}}, 'default')
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.provider.update_incident = AsyncMock(side_effect=TimeoutError)
+    sample_incident.parents = ['missing']
+    sample_incident.dump = Mock()
+    manager = InhibitionManager([], Incidents([sample_incident]), app, AsyncQueue())
+
+    await manager.reconcile_orphans()
+
+    app.provider.update_incident.assert_awaited_once()
+    assert not sample_incident.is_frozen
 
 
 @pytest.mark.asyncio
@@ -326,7 +376,7 @@ def test_registry_rejects_missing_duplicate_and_incompatible_providers():
 
 
 def test_contract_does_not_import_core_or_external_runtime():
-    import impulse_messenger_api as api
+    import messenger_api as api
 
     paths = tuple(Path(api.__file__).parent.rglob('*.py'))
     assert paths
@@ -341,7 +391,7 @@ def test_contract_does_not_import_core_or_external_runtime():
             else:
                 continue
             for module in modules:
-                assert module.split('.')[0] in sys.stdlib_module_names | {'pydantic', 'impulse_messenger_api'}, (path, module)
+                assert module.split('.')[0] in sys.stdlib_module_names | {'pydantic', 'messenger_api'}, (path, module)
 
 
 def test_external_provider_import_boundaries_and_core_selection():
@@ -390,7 +440,7 @@ async def test_slack_callback_rejects_invalid_token_before_lookup(runtime):
     config = config_for('slack')
     app = get_application(config, {'default': {'id': 'C1'}}, 'default')
     incidents = Mock()
-    response = await app.buttons_handler(interaction_request({'token': 'wrong'}), incidents, Mock())
+    response = await app.buttons_handler(signed_slack_request(b'payload={}', secret='wrong-key'), incidents, Mock())
     assert response.status_code == 401
     incidents.get_by_ts.assert_not_called()
 
@@ -425,6 +475,46 @@ async def test_blocked_callbacks_do_not_assign_or_schedule(provider_id, runtime)
     queue.delete_by_id.assert_not_called()
     assert not app._async_tasks
     assert all(response.closed for response in app.http.responses)
+    await app.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('provider_id', ['slack', 'mattermost', 'telegram'])
+@pytest.mark.parametrize('action', ['freeze_menu', 'freeze_tomorrow'])
+async def test_freeze_callbacks_are_ignored_for_inhibited_incidents(provider_id, action, runtime):
+    config = config_for(provider_id)
+    app = get_application(config, {'default': {'id': 'C1'}}, 'default')
+    transport = Transport()
+    app._setup_http = Mock(return_value=transport)
+    await app.initialize_async()
+    app.form_body_header_status_icons = Mock(return_value=('body', 'header', 'icon'))
+    app.handle_freeze = AsyncMock()
+    app.apply_time_freeze = AsyncMock()
+    incident = incident_for(provider_id)
+    incident.ts = '10/20' if provider_id == 'telegram' else '123.456'
+    incident.is_frozen = incident.frozen_by_inhibition = True
+    option = action.removeprefix('freeze_')
+    if provider_id == 'slack':
+        actions = [{'name': 'freeze_menu'}] if action == 'freeze_menu' else [
+            {'name': 'freeze', 'selected_options': [{'value': option}]}]
+        payload = interaction_request({'token': 'verify', 'message_ts': incident.ts, 'user': {'id': 'U1'},
+                                       'actions': actions, 'original_message': {'text': 'old'}})
+    elif provider_id == 'mattermost':
+        context = {'action': 'freeze_menu'} if action == 'freeze_menu' else {'action': 'freeze', 'selected_option': option}
+        payload = json_request({'post_id': incident.ts, 'user_id': 'U1', 'context': context})
+    else:
+        payload = json_request({'callback_query': {'id': 'ack-1', 'data': action, 'from': {'id': 123},
+                                                   'message': {'message_id': 20, 'message_thread_id': 10}}})
+    queue = Mock(delete_by_id=AsyncMock(), put=AsyncMock(), put_first=AsyncMock())
+
+    response = await app.buttons_handler(payload, Mock(get_by_ts=Mock(return_value=incident)), queue)
+
+    assert response.status_code == 200
+    assert incident.frozen_until is None
+    app.handle_freeze.assert_not_called()
+    app.apply_time_freeze.assert_not_called()
+    incident.dump.assert_not_called()
+    assert not any(call[1].endswith('/editMessageText') for call in transport.calls)
     await app.close()
 
 
@@ -491,7 +581,8 @@ async def test_telegram_freeze_menu_unfreezes_instead_of_opening_options(runtime
         def can_manual_unfreeze(self):
             return self.frozen_until is not None and self.frozen_until_source == 'time' and not self.parents
 
-        def unfreeze(self):
+        def unfreeze(self, user_id):
+            assert user_id == 123
             self.frozen_until = None
             self.frozen_until_source = None
             self.parents = []
@@ -501,7 +592,7 @@ async def test_telegram_freeze_menu_unfreezes_instead_of_opening_options(runtime
             return []
 
     incident = TimeFrozenIncident()
-    queue = Mock(delete_by_id_and_type=AsyncMock(), put_first=AsyncMock(), recreate=AsyncMock(), put=AsyncMock())
+    queue = Mock(delete_by_id_and_type=AsyncMock(), put_first=AsyncMock(), recreate=AsyncMock(), update=AsyncMock())
     payload = {'callback_query': {'id': 'ack-unfreeze', 'data': 'freeze_menu', 'from': {'id': 123},
                                  'message': {'message_id': 20, 'message_thread_id': 10, 'chat': {'id': -100123}}}}
     response = await app.buttons_handler(json_request(payload), Mock(get_by_ts=Mock(return_value=incident)), queue)
@@ -642,7 +733,7 @@ def test_builtin_registration_satisfies_public_contract(provider_id):
     assert descriptor.rate_limit is not None
     assert descriptor.rate_limit > 0
     assert isinstance(registration.factory(config_for(provider_id), {
-        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': 'token', 'TELEGRAM_BOT_TOKEN': 'token',
     }), InteractiveProvider)
     for name in REQUIRED_TEMPLATE_NAMES:
@@ -678,7 +769,7 @@ async def test_builtin_profiles_are_normalized_and_responses_closed(provider_id,
     config = config_for(provider_id, groups={'group': {'id': 'G1'}}) if provider_id in ('slack', 'mattermost') else config_for(provider_id)
     registration = get_provider_registry().resolve(provider_id)
     provider = registration.factory(config, {
-        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': 'token', 'TELEGRAM_BOT_TOKEN': 'token',
     })
     transport = Transport()
@@ -696,10 +787,12 @@ async def test_builtin_profiles_are_normalized_and_responses_closed(provider_id,
 @pytest.mark.parametrize('provider_id', ['slack', 'mattermost', 'telegram'])
 async def test_builtin_malformed_callbacks_return_provider_errors(provider_id):
     provider = get_provider_registry().resolve(provider_id).factory(config_for(provider_id), {
-        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_VERIFICATION_TOKEN': 'verify',
+        'SLACK_BOT_USER_OAUTH_TOKEN': 'token', 'SLACK_SIGNING_SECRET': 'signing-key',
         'MATTERMOST_ACCESS_TOKEN': 'token', 'TELEGRAM_BOT_TOKEN': 'token',
     })
-    response = await provider.parse_interaction(InteractionRequest('POST', (), (), b'{malformed'))
+    body = b'{malformed'
+    req = signed_slack_request(body) if provider_id == 'slack' else InteractionRequest('POST', (), (), body)
+    response = await provider.parse_interaction(req)
     assert isinstance(response, ProviderResponse)
     assert response.status_code == 400
 

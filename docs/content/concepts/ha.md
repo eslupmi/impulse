@@ -4,7 +4,7 @@
 
 IMPulse allows running multiple instances to ensure high availability.
 
-![None](../media/ha.excalidraw.svg)
+![None](../media/ha.svg)
 
 Instances sharing the same [storage](storage.md) elect one **primary**. Other instances start in **standby** mode and wait until the primary shuts down or its lock expires.
 

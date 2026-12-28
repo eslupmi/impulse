@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -12,7 +12,7 @@ from app.incident.freeze import FreezeSource
 from app.middleware import StandbyMiddleware
 from app.queue.constants import QueueItemType
 from app.routes import create_router
-from impulse_messenger_api import ProviderDescriptor
+from messenger_api import ProviderDescriptor
 
 
 @pytest.fixture
@@ -31,10 +31,11 @@ def actions(sample_incident):
     messenger.post_unassignment_notification = AsyncMock()
     messenger.post_freeze_notification = AsyncMock()
     messenger.task_management_integration = Mock(
-        handle_button_press=AsyncMock(return_value={"task_link": "https://task/1"})
+        handle_button_press=AsyncMock(return_value={"success": True, "task_url": "https://task/1"})
     )
     queue = Mock(
         delete_by_id=AsyncMock(),
+        update=AsyncMock(),
         put=AsyncMock(),
         delete_by_id_and_type=AsyncMock(),
         put_first=AsyncMock(),
@@ -61,7 +62,10 @@ def actions(sample_incident):
 @pytest.mark.parametrize(
     "deadline", ["2099-08-02T21:00:00+03:00", "2099-08-02T18:00:00Z"]
 )
-def test_freeze_until_schedules_manual_unfreeze(actions, deadline):
+def test_freeze_until_schedules_manual_unfreeze(actions, deadline, monkeypatch):
+    monkeypatch.setattr(
+        "app.im.application.get_environment_config", lambda: SimpleNamespace(dev_custom_freeze_time="5m")
+    )
     response = actions.client.post(
         "/impulse/api/incidents/inc-1/freeze", json={"until": deadline}
     )
@@ -86,6 +90,7 @@ def test_freeze_until_schedules_manual_unfreeze(actions, deadline):
         {"until": None},
         {"until": 123},
         {"until": "tomorrow"},
+        {"until": "2099-08-02T18:00:00Z", "freeze_option": "tomorrow"},
         {"until": "123"},
         {"until": "2099-08-02"},
         {"until": "2099-08-02T18:00:00"},
@@ -108,6 +113,7 @@ def test_assign_and_unassign(actions):
     assert response.json() == {"success": True}
     assert actions.incident.assigned_user_id == "U1"
 
+    actions.incident.status = "resolved"
     response = actions.client.post("/impulse/api/incidents/inc-1/unassign")
     assert response.status_code == 200
     assert response.json() == {"success": True}
@@ -117,6 +123,7 @@ def test_assign_and_unassign(actions):
 
 @pytest.mark.parametrize("body", [None, {}])
 def test_unassign_accepts_empty_body_and_repeated_request(actions, body):
+    actions.incident.status = "resolved"
     actions.incident.assigned_user_id = "U1"
     response = actions.client.post("/impulse/api/incidents/inc-1/unassign", json=body)
     assert response.status_code == 200
@@ -141,10 +148,10 @@ def test_task_accepts_empty_body(actions, body):
     assert response.status_code == 200
     assert response.json() == {
         "success": True,
-        "result": {"task_link": "https://task/1"},
+        "result": {"success": True, "task_url": "https://task/1"},
     }
     actions.messenger.task_management_integration.handle_button_press.assert_awaited_once_with(
-        actions.incident, actions.queue
+        actions.incident, actions.queue, None
     )
 
 
@@ -226,6 +233,10 @@ def test_authenticated_freeze_assigns_actor(actions):
     actions.messenger.post_freeze_notification.assert_awaited_once_with(
         actions.incident, ui_user=user
     )
+    assert client.post("/api/incidents/inc-1/unfreeze").status_code == 200
+    assert [(e["type"], e["value"], e["user"]) for e in actions.incident.history[1:]] == [
+        ("assign", "U1", "U1"), ("freeze", "manual", "U1"), ("freeze", None, "U1")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -303,6 +314,21 @@ def test_legacy_freeze_preserves_presets(actions, monkeypatch):
     assert response.json() == {"success": True}
     assert actions.incident.frozen_until == until
     assert calculate.call_args.args[0] == "tomorrow"
+
+
+def test_legacy_freeze_uses_custom_duration(actions, monkeypatch):
+    monkeypatch.setattr(
+        "app.im.application.get_environment_config", lambda: SimpleNamespace(dev_custom_freeze_time="5m")
+    )
+    before = datetime.now(UTC)
+    response = actions.client.post(
+        "/impulse/freeze", json={"uniq_id": "inc-1", "freeze_option": "tomorrow"}
+    )
+    duration = timedelta(minutes=5)
+
+    assert response.status_code == 200
+    assert before + duration <= actions.incident.frozen_until <= datetime.now(UTC) + duration
+    assert actions.queue.put.await_args.args[0] == actions.incident.frozen_until
 
 
 def test_assignment_users_matches_api_users(actions):

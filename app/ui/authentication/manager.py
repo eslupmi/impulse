@@ -6,6 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import aiohttp
+from fastapi.datastructures import URL
 from fastapi.responses import RedirectResponse, Response
 
 from app.logging import logger
@@ -102,7 +103,14 @@ class UserAuthenticationManager:
             return self._build_error_redirect(auth_state.next_path, "auth_failed")
 
         if str(user.id) not in self.allowed_user_ids:
-            return self._build_error_redirect(auth_state.next_path, "not_allowed")
+            username = f" (username={user.username})" if user.username else ""
+            logger.warning(
+                f"Authentication denied: user id={user.id}{username} is not in messenger.users. "
+                "Add the user to messenger.users in impulse.yml to allow UI access",
+                extra={"error": "not_allowed", "provider": self.provider.name},
+            )
+            target = URL(auth_state.next_path).include_query_params(auth_error="not_allowed")
+            return self._build_local_redirect(str(target))
 
         session_id = secrets.token_hex(32)
         now = self._now()

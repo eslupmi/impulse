@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from app.logging import DEFAULT_JSON_FORMAT, JSONFormatter
-from impulse_messenger_api import IncidentPresentation, Interaction, InteractionAction, InteractionRequest, MessageRef, NotificationContent, ProviderContext, ProviderIdentity, ProviderResponse, UserProfile
+from messenger_api import IncidentPresentation, Interaction, InteractionAction, InteractionRequest, MessageRef, NotificationContent, ProviderContext, ProviderIdentity, ProviderResponse, UserProfile
 from impulse_telegram import TelegramProvider, TEMPLATE_NAMES
 from impulse_telegram.config import TelegramApplicationConfig
 from tests.test_im.test_provider_seam import Response, Transport, config_for
@@ -43,7 +43,6 @@ def test_config_secret_override_and_descriptor():
     assert not TelegramProvider.descriptor.notification_headers
     assert not TelegramProvider.descriptor.refresh_inhibition_source
     assert TelegramProvider.descriptor.html_autoescape
-    assert TelegramProvider.descriptor.allow_inhibited_freeze_actions
     assert 'secret-value' not in provider({'TELEGRAM_BOT_TOKEN': 'secret-value',
                                            'DEV_MESSENGER_CUSTOM_ADDRESS': 'http://fake/bot/'}).redact_url('http://fake/botsecret-value')
 

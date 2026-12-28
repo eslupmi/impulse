@@ -5,7 +5,7 @@ import re
 from functools import lru_cache
 from importlib.metadata import entry_points
 
-from impulse_messenger_api import (
+from messenger_api import (
     PLUGIN_API_VERSION,
     REQUIRED_TEMPLATE_NAMES,
     BaseApplicationConfig,

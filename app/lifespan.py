@@ -1,9 +1,12 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
+from importlib import import_module
 
 from fastapi import FastAPI
 
 from app.config.config import get_config
+from app.edition import EDITION
 from app.file_lock import FileLock
 from app.im.chain.ui_chains_store import ui_chains_store
 from app.im.channel_manager import ChannelManager
@@ -21,24 +24,38 @@ from app.queue.queue import AsyncQueue
 from app.route import generate_route
 from app.s3_lock import S3Lock
 from app.signals import setup_sighup_handler
-from app.storage import S3Storage, get_storage
+from app.storage import S3Storage, S3StorageError, get_storage
+from app.ui.authentication.cleanup_sessions import run_session_cleanup
 from app.ui.websocket import incident_ws
 from app.webhook import generate_webhooks
 
+edition_lifespan = import_module(f'{EDITION}.app.lifespan').lifespan
 
-async def _initialize_primary_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock) -> bool:
-    if isinstance(file_lock, S3Lock):
-        acquisition = asyncio.create_task(asyncio.to_thread(file_lock.acquire_lock))
+
+async def _acquire_primary_lock(file_lock: FileLock | S3Lock, *, startup: bool) -> bool:
+    if not isinstance(file_lock, S3Lock):
+        return file_lock.acquire_lock()
+
+    acquisition = asyncio.create_task(asyncio.to_thread(file_lock.acquire_lock, startup=startup))
+    try:
+        return await asyncio.shield(acquisition)
+    except (Exception, asyncio.CancelledError) as error:
         try:
-            acquired = await asyncio.shield(acquisition)
-        except asyncio.CancelledError:
-            await acquisition
+            if isinstance(error, asyncio.CancelledError):
+                await acquisition
+        finally:
             await file_lock.release_lock()
-            raise
-    else:
-        acquired = file_lock.acquire_lock()
-    if not acquired:
-        logger.error("Failed to acquire lock")
+        raise
+
+
+async def _initialize_primary_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock,
+                                     *, startup: bool = False) -> bool:
+    if not await _acquire_primary_lock(file_lock, startup=startup):
+        if startup and isinstance(file_lock, S3Lock):
+            STATUS.set(0)
+            logger.info('IMPulse started in standby mode')
+        else:
+            logger.error("Failed to acquire lock")
         return False
 
     logger.info("Starting as primary server")
@@ -63,14 +80,11 @@ async def _initialize_primary_server(fastapi_app: FastAPI, file_lock: FileLock |
         return True
     except (Exception, asyncio.CancelledError) as error:
         if not isinstance(error, asyncio.CancelledError):
-            logger.exception("Primary server initialization failed")
+            logger.exception("Primary server initialization failed", extra={'error': str(error)})
         fastapi_app.state.is_standby = True
         STATUS.set(0)
-        try:
-            await _cleanup_application_objects(fastapi_app, cancel=True)
-        finally:
-            await file_lock.release_lock()
-        if isinstance(error, asyncio.CancelledError):
+        await _stop_primary(fastapi_app, file_lock, cancel=True)
+        if isinstance(error, asyncio.CancelledError) or (startup and isinstance(error, S3StorageError)):
             raise
         return False
 
@@ -84,6 +98,7 @@ async def create_main_objects(fastapi_app: FastAPI, reload=False):
     file_lock = getattr(fastapi_app.state, 'file_lock', None)
     _require_ownership(file_lock)
     config_data = get_config()
+    ui_chains_store.validate_persisted_steps()
     route_config = config_data.app.route
     webhooks_config = config_data.app.webhooks
 
@@ -168,6 +183,9 @@ async def create_main_objects(fastapi_app: FastAPI, reload=False):
     _require_ownership(file_lock)
     if not reload:
         queue_manager.start_processing()
+        fastapi_app.state.session_cleanup_task = asyncio.create_task(
+            run_session_cleanup(fastapi_app.state.auth_manager.session_store)
+        )
 
 
 async def _cancel_application_work(fastapi_app: FastAPI, messenger):
@@ -186,27 +204,81 @@ async def _cancel_application_work(fastapi_app: FastAPI, messenger):
         incident_ws.disconnect(socket)
 
 
+async def _drain_session_cleanup(cleanup_task: asyncio.Future[None]) -> None:
+    error, = await asyncio.gather(cleanup_task, return_exceptions=True)
+    if isinstance(error, Exception):
+        logger.error("Auth session cleanup stopped unexpectedly", extra={"error_type": type(error).__name__})
+
+
 async def _cleanup_application_objects(fastapi_app: FastAPI, reload=False, cancel=False):
-    queue_manager = getattr(fastapi_app.state, 'queue_manager', None)
-    if queue_manager and not reload:
-        await queue_manager.stop_processing(cancel=cancel)
-    messenger = getattr(fastapi_app.state, 'messenger', None)
-    if cancel:
-        await _cancel_application_work(fastapi_app, messenger)
-    if messenger is not None:
-        await messenger.close()
-        if messenger.task_management_integration is not None:
-            await messenger.task_management_integration.jira_client.close()
-        for chain in messenger.chains.values():
-            if hasattr(chain, 'cleanup'):
-                chain.cleanup()
-    if not reload:
-        fastapi_app.state.queue_manager = None
-        fastapi_app.state.messenger = None
+    cleanup_task = None if reload else getattr(fastapi_app.state, 'session_cleanup_task', None)
+    if cleanup_task is not None:
+        cleanup_task.cancel()
+    try:
+        queue_manager = getattr(fastapi_app.state, 'queue_manager', None)
+        if queue_manager and not reload:
+            await queue_manager.stop_processing(cancel=cancel)
+        messenger = getattr(fastapi_app.state, 'messenger', None)
+        if cancel:
+            await _cancel_application_work(fastapi_app, messenger)
+        if messenger is not None:
+            await messenger.close()
+            if messenger.task_management_integration is not None:
+                await messenger.task_management_integration.jira_client.close()
+            for chain in messenger.chains.values():
+                if hasattr(chain, 'cleanup'):
+                    chain.cleanup()
+        if not reload:
+            fastapi_app.state.queue_manager = None
+            fastapi_app.state.messenger = None
+    finally:
+        if cleanup_task is not None:
+            await _drain_session_cleanup(cleanup_task)
+            fastapi_app.state.session_cleanup_task = None
+
+
+async def _stop_primary(fastapi_app: FastAPI, file_lock: FileLock | S3Lock, *, cancel=False):
+    async def cleanup_and_release():
+        try:
+            await _cleanup_application_objects(fastapi_app, cancel=cancel)
+        finally:
+            await file_lock.release_lock()
+
+    # Shutdown can cancel the supervisor while it is demoting the primary.
+    teardown = asyncio.create_task(cleanup_and_release())
+    try:
+        await asyncio.shield(teardown)
+    except asyncio.CancelledError:
+        await teardown
+        raise
+
+
+async def _start_server(fastapi_app: FastAPI, file_lock: FileLock | S3Lock):
+    if isinstance(file_lock, S3Lock):
+        await _initialize_primary_server(fastapi_app, file_lock, startup=True)
+        return
+
+    can_take_over = file_lock.can_take_over_lock()
+    if file_lock.is_locked() and not can_take_over:
+        logger.info("Another IMPulse instance is running, working as standby server")
+        hostname, pid = file_lock.get_lock_info()
+        STATUS.set(0)
+        logger.debug("Lock held by another instance", extra={'hostname': hostname, 'pid': pid})
+        logger.info('IMPulse started in standby mode')
+        return
+
+    if can_take_over:
+        hostname, pid = file_lock.get_lock_info()
+        logger.debug("Taking over from dead process", extra={'hostname': hostname, 'pid': pid})
+    if not await _initialize_primary_server(fastapi_app, file_lock, startup=True):
+        logger.error('Primary server start failed, entering standby mode')
 
 
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
+    if 'CORS_ALLOWED_ORIGINS' in os.environ:
+        logger.warning('CORS_ALLOWED_ORIGINS is deprecated and ignored, remove it from your environment')
+
     setup_sighup_handler(fastapi_app, create_main_objects, _cleanup_application_objects)
 
     storage = get_storage()
@@ -216,58 +288,47 @@ async def lifespan(fastapi_app: FastAPI):
         storage.check_owned = file_lock.check_owned
     else:
         file_lock = FileLock()
-    shutdown_event = asyncio.Event()
-
-    can_take_over = file_lock.can_take_over_lock()
-    is_standby = file_lock.is_locked() and not can_take_over
 
     fastapi_app.state.file_lock = file_lock
     fastapi_app.state.is_standby = True
     fastapi_app.state.runtime_tasks = set()
+    fastapi_app.state.session_cleanup_task = None
     fastapi_app.state.queue_manager = None
     fastapi_app.state.messenger = None
     fastapi_app.state.queue = AsyncQueue()
     fastapi_app.state.inhibition_manager = None
     fastapi_app.state.maintenance_manager = None
 
-    if is_standby:
-        logger.info("Another IMPulse instance is running, working as standby server")
-        hostname, pid = file_lock.get_lock_info()
-        STATUS.set(0)
-        logger.debug("Lock held by another instance", extra={'hostname': hostname, 'pid': pid})
-        logger.info('IMPulse started in standby mode')
-    else:
-        if can_take_over:
-            hostname, pid = file_lock.get_lock_info()
-            logger.debug("Taking over from dead process", extra={'hostname': hostname, 'pid': pid})
-        success = await _initialize_primary_server(fastapi_app, file_lock)
-        if not success:
-            logger.error('Primary server start failed, entering standby mode')
-    ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
-
+    await _start_server(fastapi_app, file_lock)
     try:
-        yield
+        async with edition_lifespan(fastapi_app), _supervise_primary(fastapi_app, file_lock):
+            yield
     finally:
-        shutdown_event.set()
-        ownership_task.cancel()
-        try:
-            await ownership_task
-        except asyncio.CancelledError:
-            pass
         was_primary = fastapi_app.state.queue_manager is not None or fastapi_app.state.messenger is not None
         fastapi_app.state.is_standby = True
         STATUS.set(0)
         if was_primary:
-            try:
-                await _cleanup_application_objects(fastapi_app)
-            finally:
-                await file_lock.release_lock()
+            await _stop_primary(fastapi_app, file_lock)
             logger.info('Shutdown complete')
         else:
             logger.info('Shutting down standby server')
 
 
-async def _maintain_primary(shutdown_event, file_lock, fastapi_app):
+@asynccontextmanager
+async def _supervise_primary(fastapi_app: FastAPI, file_lock: FileLock | S3Lock):
+    shutdown_event = asyncio.Event()
+    ownership_task = asyncio.create_task(_maintain_primary(shutdown_event, file_lock, fastapi_app))
+    try:
+        yield
+    finally:
+        shutdown_event.set()
+        ownership_task.cancel()
+        error, = await asyncio.gather(ownership_task, return_exceptions=True)
+        if isinstance(error, Exception):
+            raise error
+
+
+async def _maintain_primary(shutdown_event, file_lock, fastapi_app) -> None:
     while not shutdown_event.is_set():
         if fastapi_app.state.is_standby:
             await file_lock.wait_for_unlock()
@@ -287,10 +348,7 @@ async def _maintain_primary(shutdown_event, file_lock, fastapi_app):
         fastapi_app.state.is_standby = True
         STATUS.set(0)
         logger.error('Storage lock lost, entering standby mode')
-        try:
-            await _cleanup_application_objects(fastapi_app, cancel=True)
-        finally:
-            await file_lock.release_lock()
+        await _stop_primary(fastapi_app, file_lock, cancel=True)
 
 
 async def _wait_for_ownership_loss(file_lock: S3Lock):

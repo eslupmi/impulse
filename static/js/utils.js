@@ -38,5 +38,18 @@ function parseWeekStart(weekStart) {
     return weekStartMap[weekStart];
 }
 
+function showError(message) {
+    const notification = document.createElement('div');
+    notification.className = 'overlap-notification';
+    notification.textContent = message;
+    document.body.appendChild(notification);
+    setTimeout(() => notification.classList.add('show'), 10);
+    setTimeout(() => {
+        notification.classList.remove('show');
+        notification.classList.add('hide');
+        setTimeout(() => notification.remove(), 300);
+    }, 4000);
+}
+
 // Export for use in other modules
-export { getBaseUrl, parseWeekStart };
+export { getBaseUrl, parseWeekStart, showError };

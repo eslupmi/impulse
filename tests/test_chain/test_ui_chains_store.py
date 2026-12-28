@@ -22,6 +22,18 @@ def _mock_closed_retention(closed: str = "7d"):
 def _write_shifts_unfiltered(store: UIChainsStore, chain_name: str, shifts: list) -> None:
     store._write_shifts(chain_name, store.recalculate_priorities(shifts))
 
+def _freeze_retention_now(store: UIChainsStore, now: datetime) -> None:
+    """Evaluate shift retention at a fixed time instead of the real clock."""
+    def filter_at_fixed_now(shifts, _now=None):
+        return UIChainsStore.filter_retained_shifts(store, shifts, now)
+
+    store.filter_retained_shifts = filter_at_fixed_now
+
+
+# Shifts in the tests below are dated 2026-12-10..12; retention is checked at this time.
+DECEMBER_NOW = datetime(2026, 12, 13, 0, 0, tzinfo=timezone.utc)
+
+
 
 def test_ui_chains_dir_uses_environment_storage_root(tmp_path: Path):
     with patch("app.im.chain.ui_chains_store.get_environment_config") as mock_get_environment_config, \
@@ -189,10 +201,7 @@ def test_upsert_drops_expired_siblings(tmp_path: Path):
         }
         _write_shifts_unfiltered(store, "primary", [old_shift, recent_shift])
 
-        def filter_at_fixed_now(shifts, now=None):
-            return UIChainsStore.filter_retained_shifts(store, shifts, fixed_now)
-
-        store.filter_retained_shifts = filter_at_fixed_now
+        _freeze_retention_now(store, fixed_now)
         ok, saved = store.upsert_shift("primary", {
             "id": "new",
             "start": "2026-06-15T10:00:00Z",
@@ -276,6 +285,7 @@ def test_does_chain_overlap_range_repeating_daily(tmp_path: Path):
 def test_upsert_shift_recalculates_sibling_priority(tmp_path: Path):
     store = _make_store(tmp_path)
     mock_config = _mock_closed_retention("7d")
+    _freeze_retention_now(store, DECEMBER_NOW)
     try:
         ok, _saved = store.upsert_shift("primary", {
             "id": "a",
@@ -301,6 +311,7 @@ def test_upsert_shift_recalculates_sibling_priority(tmp_path: Path):
 def test_upsert_shift_keeps_sibling_without_steps(tmp_path: Path):
     store = _make_store(tmp_path)
     mock_config = _mock_closed_retention("7d")
+    _freeze_retention_now(store, DECEMBER_NOW)
     try:
         legacy = {
             "id": "legacy",
@@ -336,6 +347,7 @@ def test_upsert_rejects_list_without_writing(tmp_path: Path):
 def test_delete_shift_leaves_remaining(tmp_path: Path):
     store = _make_store(tmp_path)
     mock_config = _mock_closed_retention("7d")
+    _freeze_retention_now(store, DECEMBER_NOW)
     try:
         store.upsert_shift("primary", {
             "id": "w1",
@@ -360,6 +372,7 @@ def test_delete_shift_leaves_remaining(tmp_path: Path):
 def test_delete_missing_shift_is_success(tmp_path: Path):
     store = _make_store(tmp_path)
     mock_config = _mock_closed_retention("7d")
+    _freeze_retention_now(store, DECEMBER_NOW)
     try:
         store.upsert_shift("primary", {
             "id": "w1",
@@ -378,6 +391,7 @@ def test_delete_missing_shift_is_success(tmp_path: Path):
 def test_upsert_shift_collapses_duplicate_ids(tmp_path: Path):
     store = _make_store(tmp_path)
     mock_config = _mock_closed_retention("7d")
+    _freeze_retention_now(store, DECEMBER_NOW)
     try:
         _write_shifts_unfiltered(store, "primary", [
             {

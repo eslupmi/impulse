@@ -9,6 +9,7 @@ class QueueItemType:
     CHAIN_STEP = 'chain_step'
     ALERT = 'alert'
     UNFREEZE = 'unfreeze'
+    UNFREEZE_ALERT = 'unfreeze_alert'
     UPDATE_USER = 'update_user'
     MAINTENANCE_START = 'maintenance_start'
     MAINTENANCE_END = 'maintenance_end'

@@ -3,7 +3,7 @@ import asyncio
 from dataclasses import replace
 
 from app.logging import logger
-from impulse_messenger_api import InteractionAction
+from messenger_api import InteractionAction
 
 
 async def apply_interaction(application, interaction, incidents, queue):
@@ -20,8 +20,7 @@ async def apply_interaction(application, interaction, incidents, queue):
         return await finish_early()
     has_freeze = any(command.action in (InteractionAction.FREEZE, InteractionAction.UNFREEZE, InteractionAction.SHOW_FREEZE_OPTIONS)
                      for command in interaction.commands)
-    if incident.is_frozen and (not has_freeze or (
-            incident.frozen_by_inhibition and not application.provider.descriptor.allow_inhibited_freeze_actions)):
+    if incident.is_frozen and (not has_freeze or incident.frozen_by_inhibition):
         return await finish_early()
     user_id = interaction.actor_id
     timezone = application._get_user_timezone_str(user_id)
@@ -66,6 +65,12 @@ async def _apply_command(application, command, incident, user_id, queue, timezon
     return False
 
 
+def stop_chain(incident, user_id):
+    if incident.chain_running:
+        incident.record_event('chain', 'stop', user=user_id)
+    incident.chain_enabled = False
+
+
 async def toggle_assignment(self, incident_, user_id, queue_, action=InteractionAction.TOGGLE_ASSIGNMENT):
     """Apply explicit claim/release commands or the platform's state-dependent toggle."""
     assign = action == InteractionAction.ASSIGN or (
@@ -81,8 +86,8 @@ async def toggle_assignment(self, incident_, user_id, queue_, action=Interaction
         else:
             logger.info('Button pressed: assigning to user', extra={'incident': incident_.uniq_id, 'button': 'take_it', 'user_id': user_id})
             self.track_async_task(asyncio.create_task(self.post_assignment_notification(incident_)))
-        incident_.chain_enabled = False
+        stop_chain(incident_, user_id)
     else:
         logger.info('Button pressed', extra={'incident': incident_.uniq_id, 'button': 'release', 'user_id': user_id})
         self.track_async_task(asyncio.create_task(self.post_unassignment_notification(incident_)))
-        incident_.release()
+        incident_.release(user_id)

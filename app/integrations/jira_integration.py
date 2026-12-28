@@ -61,13 +61,14 @@ class JiraIntegration:
 
         return summary, description
 
-    async def handle_button_press(self, incident, queue_):
+    async def handle_button_press(self, incident, queue_, user_id=None):
         """
         Handle Jira button press for an incident.
         
         Args:
             incident: Incident object
             queue_: Queue manager
+            user_id: User who requested the task
         
         Returns:
             Response dict with success status
@@ -94,6 +95,7 @@ class JiraIntegration:
 
         if result:
             incident.task_link = result["url"]
+            incident.record_event('task', incident.task_link, user=user_id)
             incident.dump()
             logger.info(f"Created Jira task {result['key']} for incident {incident.uniq_id}")
             response = {
