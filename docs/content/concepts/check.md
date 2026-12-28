@@ -33,9 +33,15 @@ A `200` means local settings are active. Open incidents and queued steps keep th
 
 ## Migrate existing addresses
 
-1. Copy `messenger.address` to `MESSENGER_ADDRESS` for Mattermost. Copy `messenger.impulse_address` to `IMPULSE_ADDRESS` for Mattermost, Telegram or Pachca. Slack and `none` need neither.
-2. Include any public URL prefix in `IMPULSE_ADDRESS`. IMPulse appends `/app`. Telegram requires HTTPS.
-3. Remove both legacy keys from YAML, check the file and restart each instance with the new environment.
+**Keep the legacy YAML keys until every instance has been upgraded and the rollback window has closed.** Older versions require these keys even when the environment variables are set. This includes a standby that might take over during a rolling upgrade.
+
+1. Leave `impulse.yml` unchanged. On every instance, copy `messenger.address` to `MESSENGER_ADDRESS` for Mattermost and `messenger.impulse_address` to `IMPULSE_ADDRESS` for Mattermost, Telegram or Pachca. Slack and `none` need neither.
+2. Keep the URLs identical in YAML and the environment throughout the rollout and rollback window. Include the public URL prefix in `IMPULSE_ADDRESS` and omit `/app`, which IMPulse appends. Telegram requires HTTPS.
+3. Run `python -m main --check` with both versions using the same file and environment. The new version logs deprecation warnings for the YAML keys. It uses the environment values when present and falls back to YAML otherwise.
+4. Upgrade and restart one instance at a time with the new environment. In [HA](ha.md), check `/livez` on each instance and route traffic only to the primary returning `200` on `/readyz`. A standby returns `503` on `/readyz`. Include `HTTP_PREFIX` in both probe paths if configured.
+5. Once all instances have been upgraded and the rollback window has closed, remove the legacy address keys from YAML on every instance, run `python -m main --check` again and reload the primary. Changing an effective address requires a restart.
+
+For example, a Mattermost deployment behind the `/alerts` prefix would use these environment variables.
 
 ```sh
 MESSENGER_ADDRESS=https://chat.example.org
@@ -43,4 +49,4 @@ HTTP_PREFIX=/alerts
 IMPULSE_ADDRESS=https://example.org/alerts
 ```
 
-For compatibility, an old YAML address still works when its environment variable is unset. IMPulse logs a deprecation warning. The environment wins when both are present. Reload rejects a change to either effective address.
+If you roll back after removing the keys, restore the matching `impulse.yml` **before starting the older image**. Follow the [downgrade procedure](../versioning.md#downgrade-process) for any required changes to stored incident files.
