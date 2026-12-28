@@ -33,15 +33,16 @@ A `200` means local settings are active. Open incidents and queued steps keep th
 
 ## Migrate existing addresses
 
-**Keep the legacy YAML keys until every instance has been upgraded and the rollback window has closed.** Older versions require these keys even when the environment variables are set. This includes a standby that might take over during a rolling upgrade.
+**IMPulse 4.0.0 reads both URLs exclusively from the environment.** It rejects either YAML key, even if the value is empty or matches the environment. The upgrade requires a restart. In [HA](ha.md), plan for downtime because you cannot run 3.x and 4.0.0 together.
 
-1. Leave `impulse.yml` unchanged. On every instance, copy `messenger.address` to `MESSENGER_ADDRESS` for Mattermost and `messenger.impulse_address` to `IMPULSE_ADDRESS` for Mattermost, Telegram or Pachca. Slack and `none` need neither.
-2. Keep the URLs identical in YAML and the environment throughout the rollout and rollback window. Include the public URL prefix in `IMPULSE_ADDRESS` and omit `/app`, which IMPulse appends. Telegram requires HTTPS.
-3. Run `python -m main --check` with both versions using the same file and environment. The new version logs deprecation warnings for the YAML keys. It uses the environment values when present and falls back to YAML otherwise.
-4. Upgrade and restart one instance at a time with the new environment. In [HA](ha.md), check `/livez` on each instance and route traffic only to the primary returning `200` on `/readyz`. A standby returns `503` on `/readyz`. Include `HTTP_PREFIX` in both probe paths if configured.
-5. Once all instances have been upgraded and the rollback window has closed, remove the legacy address keys from YAML on every instance, run `python -m main --check` again and reload the primary. Changing an effective address requires a restart.
+| Remove from `impulse.yml` | Set in the environment | Required for |
+| --- | --- | --- |
+| `messenger.address` | `MESSENGER_ADDRESS` | Mattermost |
+| `messenger.impulse_address` | `IMPULSE_ADDRESS` | Mattermost, Telegram and Pachca |
 
-For example, a Mattermost deployment behind the `/alerts` prefix would use these environment variables.
+Slack and `none` require neither variable. Include `HTTP_PREFIX` in `IMPULSE_ADDRESS` if configured. Omit the final `/app` that IMPulse appends. Telegram requires HTTPS.
+
+For example, a Mattermost deployment behind the `/alerts` prefix uses these settings.
 
 ```sh
 MESSENGER_ADDRESS=https://chat.example.org
@@ -49,4 +50,13 @@ HTTP_PREFIX=/alerts
 IMPULSE_ADDRESS=https://example.org/alerts
 ```
 
-If you roll back after removing the keys, restore the matching `impulse.yml` **before starting the older image**. Follow the [downgrade procedure](../versioning.md#downgrade-process) for any required changes to stored incident files.
+### Upgrade
+
+1. Save the current image tag, `impulse.yml` and environment together for rollback.
+2. Prepare a separate 4.0.0 configuration. Move the URLs as shown above and remove both YAML keys. Run `python -m main --check` with the 4.0.0 image, new environment and `CONFIG_PATH` pointing to the new file's directory.
+3. Stop the old instances, including all standbys, before starting any 4.0.0 instance. Start each instance with the new image, YAML and environment.
+4. Check that `/livez` returns `200` on every instance. Route traffic only to the primary returning `200` on `/readyz`. Standbys return `503` on `/readyz`. Prepend `HTTP_PREFIX` to both paths if configured.
+
+### Rollback
+
+Stop all 4.0.0 instances. Use the 4.0.0 image and configuration to [downgrade stored incident files](../versioning.md#downgrade-process) if required. Restore **the previous image together with its saved YAML and environment** on every instance. The older image requires the URLs in YAML. Run `python -m main --check` with the restored version before restarting and repeat the health checks.

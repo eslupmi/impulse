@@ -15,6 +15,9 @@ from messenger_api import (
 
 logger = logging.getLogger('main_logger')
 
+# These v1 providers require a public callback URL at startup.
+CALLBACK_PROVIDERS = frozenset({'mattermost', 'telegram', 'pachca'})
+
 # Compatibility with installed v1 providers whose post links still require a team.
 # Keep this scoped to the provider. Third-party models may have unrelated team fields.
 TEAM_LINKS = {

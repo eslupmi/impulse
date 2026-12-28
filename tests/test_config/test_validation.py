@@ -25,7 +25,6 @@ class TestSlackApplicationConfig:
             channels={"default": {"id": "C123456789"}},
             users={"admin1": {"id": "U123456"}},
             template_files={},
-            impulse_address="https://impulse.example.com",
         )
 
         assert config.type == 'slack'
@@ -35,18 +34,6 @@ class TestSlackApplicationConfig:
         assert "admin1" in config.users
         assert config.users["admin1"].id == "U123456"
         assert config.template_files.status_icons is None
-
-    def test_slack_strips_trailing_slash_from_impulse_address(self):
-        config = SlackApplicationConfig(
-            type='slack',
-            admin_users=["admin1"],
-            channels={"default": {"id": "C123456789"}},
-            users={"admin1": {"id": "U123456"}},
-            template_files={},
-            impulse_address="https://impulse.example.com/",
-        )
-
-        assert config.impulse_address == "https://impulse.example.com"
 
     def test_slack_config_with_template_files(self):
         """Test SlackApplicationConfig with template files."""
@@ -62,7 +49,6 @@ class TestSlackApplicationConfig:
             channels={"default": {"id": "C123456789"}},
             users={"admin1": {"id": "U123456"}},
             template_files=template_files,
-            impulse_address="https://impulse.example.com",
         )
 
         assert config.template_files.header == "slack_header.j2"
@@ -372,16 +358,17 @@ class TestValidateConfig:
         assert config.route.channel == "default"
         assert config.ui is not None
 
-    def test_validate_config_mattermost(self):
-        """Test validating Mattermost configuration."""
+    def test_validate_config_mattermost(self, monkeypatch):
+        monkeypatch.setenv('MESSENGER_ADDRESS', 'https://chat.example.org')
+        monkeypatch.setenv('IMPULSE_ADDRESS', 'https://alerts.example.org')
         config_data = create_mattermost_config_data()
 
         config = validate_config(config_data)
 
         assert config.messenger.type == 'mattermost'
 
-    def test_validate_config_telegram(self):
-        """Test validating Telegram configuration."""
+    def test_validate_config_telegram(self, monkeypatch):
+        monkeypatch.setenv('IMPULSE_ADDRESS', 'https://alerts.example.org')
         config_data = create_telegram_config_data()
 
         config = validate_config(config_data)

@@ -8,9 +8,6 @@ from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import Mock, AsyncMock
 
-# Constants for test configuration
-DEFAULT_IMPULSE_ADDRESS = "https://impulse.example.com"
-
 
 class MockContextManager:
     """
@@ -873,7 +870,6 @@ def create_slack_config_data(
         users: dict[str, dict[str, str]] | None = None,
         chains: dict[str, Any] | None = None,
         ui_columns: list[dict[str, str]] | None = None,
-        impulse_address: str = DEFAULT_IMPULSE_ADDRESS,
 ) -> dict[str, Any]:
     """
     Create a standardized Slack configuration data for testing.
@@ -907,7 +903,6 @@ def create_slack_config_data(
             "users": users,
             "template_files": {},
             "chains": chains,
-            "impulse_address": impulse_address,
         },
         "route": {
             "channel": "default",
@@ -924,9 +919,7 @@ def create_mattermost_config_data(
         admin_users: list[str] | None = None,
         channels: dict[str, dict[str, str]] | None = None,
         users: dict[str, dict[str, str]] | None = None,
-        address: str = "https://mattermost.example.com",
         team: str = "test-team",
-        impulse_address: str = DEFAULT_IMPULSE_ADDRESS
 ) -> dict[str, Any]:
     """
     Create a standardized Mattermost configuration data for testing.
@@ -935,9 +928,7 @@ def create_mattermost_config_data(
         admin_users: List of admin users
         channels: Dictionary of channel configurations
         users: Dictionary of user configurations
-        address: Mattermost server address
         team: Mattermost team name
-        impulse_address: Impulse callback address
         
     Returns:
         Mattermost configuration data dictionary
@@ -956,9 +947,7 @@ def create_mattermost_config_data(
             "channels": channels,
             "users": users,
             "template_files": {},
-            "address": address,
             "team": team,
-            "impulse_address": impulse_address
         },
         "route": {
             "channel": "default",
@@ -975,7 +964,6 @@ def create_telegram_config_data(
         admin_users: list[str] | None = None,
         channels: dict[str, dict[str, int]] | None = None,
         users: dict[str, dict[str, int]] | None = None,
-        impulse_address: str = DEFAULT_IMPULSE_ADDRESS
 ) -> dict[str, Any]:
     """
     Create a standardized Telegram configuration data for testing.
@@ -984,7 +972,6 @@ def create_telegram_config_data(
         admin_users: List of admin users
         channels: Dictionary of channel configurations
         users: Dictionary of user configurations
-        impulse_address: Impulse callback address
         
     Returns:
         Telegram configuration data dictionary
@@ -1003,7 +990,6 @@ def create_telegram_config_data(
             "channels": channels,
             "users": users,
             "template_files": {},
-            "impulse_address": impulse_address
         },
         "route": {
             "channel": "default",
@@ -1324,42 +1310,6 @@ def create_mock_async_task(cancelled: bool = False) -> MockAsyncTask:
         MockAsyncTask object that behaves like a real asyncio.Task
     """
     return MockAsyncTask(cancelled=cancelled)
-
-
-# ============================================================================
-# Configuration Mocking Utilities
-# ============================================================================
-
-def create_mock_get_config_patch(impulse_address: str = DEFAULT_IMPULSE_ADDRESS):
-    """
-    Create a mock for get_config() that returns a config with impulse_address.
-    
-    This utility helps avoid AttributeError when testing applications that call
-    get_config() internally and expect impulse_address to be available.
-    
-    Args:
-        impulse_address: The impulse address to set in the mock config
-        
-    Returns:
-        Mock object that can be used with patch
-    """
-    # Create a mock that mimics the UnifiedConfig structure
-    mock_config = Mock()
-    
-    # Create a mock app config (ImpulseConfig)
-    mock_app = Mock()
-    
-    # Create a mock messenger config with impulse_address (MattermostApplicationConfig)
-    mock_messenger = Mock()
-    mock_messenger.impulse_address = impulse_address
-    mock_messenger.type = "mattermost"
-    
-    # Set up the messenger property to return our mock
-    mock_app.messenger = mock_messenger
-    mock_config.app = mock_app
-    mock_config.messenger = mock_messenger  # Direct access for convenience
-    
-    return Mock(return_value=mock_config)
 
 
 # ============================================================================

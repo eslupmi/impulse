@@ -21,7 +21,8 @@ from messenger_api import Interaction, InteractionAction, InteractionRequest
 from impulse_slack import SlackProvider
 from impulse_slack.config import SlackApplicationConfig
 from app.routes import create_router
-from tests.test_im.test_provider_seam import Transport, config_for, incident_for, runtime, signed_slack_request  # noqa: F401
+from tests.test_im.test_provider_seam import Transport, config_for, incident_for, signed_slack_request
+from tests.test_im.test_provider_seam import runtime as runtime
 from tests.test_im.test_slack.test_slack_application import make_provider
 
 
@@ -52,7 +53,10 @@ def test_missing_secrets_are_named_without_values(missing):
 
 def test_registered_config_preserves_channels_users_groups_and_common_validation():
     raw = {
-        'messenger': config_for('slack', users={'alice': {'id': 'U1'}}, groups={'ops': {'id': 'G1'}}).model_dump(),
+        'messenger': {
+            'type': 'slack', 'admin_users': [], 'channels': {'default': {'id': 'C1'}},
+            'users': {'alice': {'id': 'U1'}}, 'groups': {'ops': {'id': 'G1'}},
+        },
         'route': {'channel': 'default'},
     }
     config = ImpulseConfig.model_validate(raw)
@@ -296,11 +300,15 @@ async def test_group_discovery_normalized_cache_admin_roles_and_task_button(runt
 
 
 @pytest.mark.parametrize('provider_id', ['slack', 'mattermost', 'telegram', 'none'])
-def test_config_roundtrip_preserves_provider_fields(provider_id):
+def test_config_roundtrip_preserves_provider_fields(provider_id, monkeypatch):
+    monkeypatch.setenv('MESSENGER_ADDRESS', 'https://mm.test')
+    monkeypatch.setenv('IMPULSE_ADDRESS', 'http://impulse.test')
     original = config_for(provider_id)
-    config = ImpulseConfig(messenger=original, route={'channel': 'default'})
+    supplied = original.model_copy(update={'impulse_address': 'https://other.test'})
+    config = ImpulseConfig(messenger=supplied, route={'channel': 'default'})
+    assert config.messenger == original
     values = config.model_dump()
-    assert values['messenger'] == original.model_dump()
+    assert values['messenger'] == original.model_dump(exclude={'address', 'impulse_address'})
     assert ImpulseConfig.model_validate(values).messenger == original
 
 

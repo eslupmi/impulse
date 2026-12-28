@@ -2,13 +2,15 @@ from enum import Enum
 from graphlib import TopologicalSorter
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SerializeAsAny, field_validator, model_validator
+from pydantic import BaseModel, Field, SerializeAsAny, field_serializer, field_validator, model_validator
 
 from app.config.environment import get_environment_config
 from app.im.chain.conditions import validate_step
-from app.logging import logger
 from messenger_api import BaseApplicationConfig
 from messenger_api.schema import ClockTime, CloudChain, Duration, ScheduleChain, Timezone
+
+
+ADDRESS_ENV = {'address': 'MESSENGER_ADDRESS', 'impulse_address': 'IMPULSE_ADDRESS'}
 
 
 class TaskManagementType(str, Enum):
@@ -220,28 +222,37 @@ class ImpulseConfig(BaseModel):
     @field_validator('messenger', mode='before')
     @classmethod
     def validate_messenger(cls, value):
-        from app.im.registry import TEAM_LINKS, get_provider_registry
+        from app.im.registry import CALLBACK_PROVIDERS, TEAM_LINKS, get_provider_registry
+
         if isinstance(value, BaseApplicationConfig):
-            return value
+            value = value.model_dump(exclude=set(ADDRESS_ENV), by_alias=True)
         if not isinstance(value, dict):
             raise ValueError('Messenger configuration must be a mapping')  # noqa: TRY004
-        model = get_provider_registry().resolve(value.get('type', '')).config_model
+        removed = [f"messenger.{key} -> {var}" for key, var in ADDRESS_ENV.items() if key in value]
+        if removed:
+            raise ValueError(f"Move addresses from YAML to the environment: {', '.join(removed)}")
+
+        provider = value.get('type', '')
+        model = get_provider_registry().resolve(provider).config_model
         env = get_environment_config()
-        settings = value.copy()
-        # Provider API v1 accepts the resolved addresses as model fields.
-        for key, address, variable in (
-            ('address', env.messenger_address, 'MESSENGER_ADDRESS'),
-            ('impulse_address', env.impulse_address, 'IMPULSE_ADDRESS'),
-        ):
-            if value.get(key):
-                logger.warning(f"messenger.{key} is deprecated; set {variable} and restart")
-            if address and key in model.model_fields:
-                settings[key] = address
-        if value.get('type') in TEAM_LINKS and settings.get('team') is None:
+        # Provider API v1 still expects the resolved addresses in its configuration.
+        settings = dict(value, impulse_address=env.impulse_address)
+        if 'address' in model.model_fields:
+            if not env.messenger_address:
+                raise ValueError(f"Set MESSENGER_ADDRESS in the environment for {provider}")
+            settings['address'] = env.messenger_address
+        if provider in CALLBACK_PROVIDERS and not env.impulse_address:
+            raise ValueError(f"Set IMPULSE_ADDRESS in the environment for {provider}")
+        if provider in TEAM_LINKS and settings.get('team') is None:
             settings['team'] = ''
-        if 'address' in model.model_fields and not settings.get('address'):
-            raise ValueError("Set MESSENGER_ADDRESS for this provider")
         return model.model_validate(settings)
+
+    @field_serializer('messenger', mode='wrap')
+    def serialize_messenger(self, value, handler):
+        settings = handler(value)
+        for key in ADDRESS_ENV:
+            settings.pop(key, None)
+        return settings
 
     @model_validator(mode='after')
     def validate_references(self):

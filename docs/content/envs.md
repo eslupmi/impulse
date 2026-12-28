@@ -2,7 +2,7 @@
 
 Environment variables are created in `.env` file for python installation or in `docker-compose.yml` for docker installation.
 
-All environment variables take effect on **restart**. See [Check and reload](concepts/check.md) for the YAML settings you can change while running and how to migrate legacy addresses. `CORS_ALLOWED_ORIGINS` is deprecated and ignored.
+All environment variables take effect on **restart**. For 4.0.0, [move messenger URLs out of YAML](concepts/check.md#migrate-existing-addresses) before starting the new version. `CORS_ALLOWED_ORIGINS` is deprecated and ignored.
 
 !!! info "Required variables"
 

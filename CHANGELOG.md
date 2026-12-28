@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.0.0 (unreleased)
+
+### Upgrade instructions
+- Move `messenger.address` to `MESSENGER_ADDRESS` for Mattermost and `messenger.impulse_address` to `IMPULSE_ADDRESS` for Mattermost, Telegram and Pachca. Remove both keys from `impulse.yml`. Run `python -m main --check` with the new image and environment.
+- Stop all 3.x instances before starting 4.0.0. For rollback, restore the previous image with its matching YAML and environment. See the [migration and rollback procedure](docs/content/concepts/check.md#migrate-existing-addresses) ([#699](https://github.com/eslupmi/impulse/issues/699)).
+
 ## v3.9.0
 
 ### Features

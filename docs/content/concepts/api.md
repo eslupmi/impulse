@@ -155,6 +155,6 @@ POST `/release` - release a resolved assigned incident (`uniq_id`). Requires a U
 **Responses:**
 
 - `200 OK` - Local settings applied. Background lookups may still be pending.
-- `400 Bad Request` - Local validation failed or a restart-only setting changed. The old configuration remains active.
+- `400 Bad Request` - Local validation failed, for example because the YAML contains a [removed address key](check.md#migrate-existing-addresses) or changes `messenger.type`. The old configuration remains active.
 - `503 Service Unavailable` - Standby or primary ownership lost during reload.
 - `500 Internal Server Error` - Unexpected reload error

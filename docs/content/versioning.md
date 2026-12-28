@@ -16,6 +16,8 @@ Some minor versions update incident file contents. The `version` field in an inc
 
 All upgrades except major ones are automatic and require no manual intervention.
 
+For 4.0.0, follow the [address migration and rollback instructions](concepts/check.md#migrate-existing-addresses) before switching images.
+
 For a major version upgrade (`v1.6.0` -> `v2.0.0`) follow **Upgrade instructions** in [CHANGELOG.md](https://github.com/eslupmi/impulse/blob/develop/CHANGELOG.md). Major version upgrades must be performed sequentially: to upgrade from `v1.0.0` to `v3.0.0`, you must first upgrade to `v2.0.0`.
 === "Docker"
 

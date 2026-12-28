@@ -91,15 +91,39 @@ def test_invalid_environment_addresses(monkeypatch, key, value):
         EnvironmentConfig()
 
 
-def test_addresses_use_cached_environment_and_leave_input_unchanged(monkeypatch, caplog):
+@pytest.mark.parametrize('key,variable', [('address', 'MESSENGER_ADDRESS'), ('impulse_address', 'IMPULSE_ADDRESS')])
+@pytest.mark.parametrize('value', [None, '', 'https://same.example'])
+def test_reject_yaml_addresses_even_with_environment(monkeypatch, key, variable, value):
+    monkeypatch.setenv('MESSENGER_ADDRESS', 'https://same.example')
+    monkeypatch.setenv('IMPULSE_ADDRESS', 'https://same.example')
+    data = config()
+    data['messenger'][key] = value
+    with pytest.raises(ValidationError, match=rf'messenger\.{key}.*{variable}'):
+        ImpulseConfig.model_validate(data)
+
+
+@pytest.mark.parametrize('provider,missing', [
+    ('mattermost', 'MESSENGER_ADDRESS'), ('mattermost', 'IMPULSE_ADDRESS'),
+    ('telegram', 'IMPULSE_ADDRESS'), ('pachca', 'IMPULSE_ADDRESS'),
+])
+def test_required_provider_environment(monkeypatch, provider, missing):
+    monkeypatch.setenv('MESSENGER_ADDRESS', 'https://chat.example')
+    monkeypatch.setenv('IMPULSE_ADDRESS', 'https://example')
+    monkeypatch.delenv(missing)
+    data = config()
+    data['messenger']['type'] = provider
+    with pytest.raises(ValidationError, match=rf'{missing}.*{provider}'):
+        ImpulseConfig.model_validate(data)
+
+
+def test_addresses_use_cached_environment_and_leave_input_unchanged(monkeypatch):
     monkeypatch.setenv('MESSENGER_ADDRESS', 'https://chat.example/')
     monkeypatch.setenv('IMPULSE_ADDRESS', 'https://example/alerts/')
     data = config()
-    data['messenger']['address'] = 'https://legacy.example'
     messenger = ImpulseConfig.model_validate(data).messenger
     assert messenger.address == 'https://chat.example'
     assert messenger.impulse_address == 'https://example/alerts'
-    assert 'messenger.address is deprecated' in caplog.text
+    assert 'address' not in data['messenger']
     assert 'impulse_address' not in data['messenger']
     monkeypatch.setenv('MESSENGER_ADDRESS', 'https://other.example')
     assert ImpulseConfig.model_validate(data).messenger.address == messenger.address
@@ -127,15 +151,14 @@ def test_mattermost_links(monkeypatch, team, expected):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('outcome', ['valid', 'lease_lost', 'address', 'impulse_address', 'invalid_template'])
+@pytest.mark.parametrize('outcome', ['valid', 'lease_lost', 'invalid_template'])
 async def test_reload_is_local_and_commits_only_while_primary(monkeypatch, tmp_path, outcome):
     from app import lifespan
 
     monkeypatch.setenv('MATTERMOST_ACCESS_TOKEN', 'dummy')
-    for key in ('MESSENGER_ADDRESS', 'IMPULSE_ADDRESS'):
-        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv('MESSENGER_ADDRESS', 'http://localhost')
+    monkeypatch.setenv('IMPULSE_ADDRESS', 'http://localhost/alerts')
     data = config()
-    data['messenger'].update(address='http://localhost', impulse_address='http://localhost/alerts')
     current = UnifiedConfig(ImpulseConfig.model_validate(data))
     monkeypatch.setattr(lifespan, 'get_config', lambda: current)
     publish = Mock()
@@ -160,8 +183,6 @@ async def test_reload_is_local_and_commits_only_while_primary(monkeypatch, tmp_p
     original._user_scheduler = Mock(spec=UserUpdateScheduler)
     data['messenger']['users']['bob'] = {'id': 'b'}
     data['inhibit_rules'] = [{'source_matchers': ['source = "yes"'], 'target_matchers': []}]
-    if outcome in ('address', 'impulse_address'):
-        data['messenger'][outcome] = 'http://other.example'
     if outcome == 'invalid_template':
         template = tmp_path / 'bad.j2'
         template.write_text('{% broken %}')
@@ -277,6 +298,8 @@ def test_live_reload(tmp_path):
                 step, = [item for item in get('/queue') if item['type'] == 'chain_step']
 
                 for invalid in ('[', 'messenger: {type: none}', 'messenger: false',
+                                yaml.safe_dump(dict(data, messenger=dict(data['messenger'], address=env['MESSENGER_ADDRESS']))),
+                                yaml.safe_dump(dict(data, messenger=dict(data['messenger'], impulse_address=base))),
                                 yaml.safe_dump(dict(data, route={'channel': 'missing'})),
                                 yaml.safe_dump(dict(data, inhibit_rules=[{'source_matchers': ['invalid'],
                                                                           'target_matchers': []}]))):
@@ -336,6 +359,8 @@ def test_live_reload(tmp_path):
                 assert get('/api/users/alice')['exists']
                 assert all(not get('/api/users/' + name)['exists'] for name in failures)
                 output = (tmp_path / 'log').read_text()
+                assert 'messenger.address -> MESSENGER_ADDRESS' in output
+                assert 'messenger.impulse_address -> IMPULSE_ADDRESS' in output
                 assert 'User not found' in output and 'Rate limit hit (429)' in output
                 data['messenger']['users'].update({f'user{i}': {'id': f'u{i}'} for i in range(1000)})
                 path.write_text(yaml.safe_dump(data))

@@ -117,11 +117,9 @@ def _build_runtime(config, previous=None):
 
 
 async def _read_candidate():
-    current = get_config().messenger
     candidate = await asyncio.to_thread(load_unified_config, exit_on_error=False)
-    for field in ('type', 'address', 'impulse_address'):
-        if getattr(current, field, None) != getattr(candidate.messenger, field, None):
-            raise ValueError(f"Changing messenger.{field} requires a restart")
+    if candidate.messenger.type != get_config().messenger.type:
+        raise ValueError("Changing messenger.type requires a restart")
     return candidate
 
 

@@ -28,8 +28,9 @@ class AuthTransport:
 
 
 def test_id_only_telegram_login_profile_keeps_alias_and_cached_name(tmp_path, monkeypatch):
+    monkeypatch.setenv('IMPULSE_ADDRESS', 'https://impulse.test')
     config = ImpulseConfig(messenger={
-        'type': 'telegram', 'impulse_address': 'https://impulse.test',
+        'type': 'telegram',
         'channels': {'default': {'id': -100123}},
         'users': {'local-alias': {'id': 123}}, 'admin_users': [],
     }, route={'channel': 'default'})
@@ -52,8 +53,9 @@ def test_id_only_telegram_login_profile_keeps_alias_and_cached_name(tmp_path, mo
 
 @pytest.mark.asyncio
 async def test_registered_telegram_login_verifies_id_token(tmp_path, monkeypatch):
+    monkeypatch.setenv('IMPULSE_ADDRESS', 'https://impulse.test')
     config = ImpulseConfig(messenger={
-        'type': 'telegram', 'impulse_address': 'https://impulse.test',
+        'type': 'telegram',
         'channels': {'default': {'id': -100123}}, 'users': {'alice': {'id': 123}}, 'admin_users': [],
     }, route={'channel': 'default'})
     environment = EnvironmentConfig(data_path=str(tmp_path), auth_client_id='client', auth_client_secret='secret',

@@ -16,7 +16,7 @@
 
 IMPulse uses a single configuration file `impulse.yml`. You can customize its location using the `CONFIG_PATH`[↰](envs.md) environment variable.
 
-You can [reload](concepts/check.md) these settings while IMPulse is running, except for `messenger.type`. Set server and callback URLs in the [environment](envs.md).
+You can [reload](concepts/check.md) these settings while IMPulse is running, except for `messenger.type`. Set server and callback URLs in the [environment](envs.md). Starting with 4.0.0, you must [remove both address keys from YAML](concepts/check.md#migrate-existing-addresses).
     
 !!! info "Required fields"
 
